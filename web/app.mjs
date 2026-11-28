@@ -144,6 +144,7 @@ navigator.serviceWorker.addEventListener("message", async (e) => {
     await ready;
     const h = headers.filter(([k]) => !DROP_REQUEST.test(k));
     h.push(["Host", location.host]);
+    if (location.protocol === "https:") h.push(["X-Forwarded-Proto", "https"]);
     if (method === "PATCH") preview.edit(path, body);
     const r = await proxy({ method, path, headers: h, body });
     preview.response(path, r);

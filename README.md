@@ -59,8 +59,9 @@ Publishing a release (or pushing `main`) deploys the latest release's image (`.g
 Range requests and the large file on Pages are untested. Local test of a subpath:
 `BASE_PATH=/drupal-unkernel pnpm build-image`, then `BASE=/drupal-unkernel pnpm serve` →
 http://127.0.0.1:8787/drupal-unkernel/ (the warmed caches hold URLs for the base path they were built with, so
-don't mix them). Under a subpath the guest runs
-`php -S` with its own router (`/srv/.router.php`), since Drupal's `.ht.router.php` forces base path `/`.
+don't mix them). The guest runs `php -S` behind a
+generated router (`/srv/.router.php`): it tells PHP when the page is on HTTPS, and under a subpath it replaces
+Drupal's `.ht.router.php`, which forces base path `/`.
 
 ## Node
 

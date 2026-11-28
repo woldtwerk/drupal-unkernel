@@ -30,27 +30,33 @@ export async function startDrupal(vm, log = () => {}, base = "") {
 }
 
 /**
- * php -S in the guest, wait until it listens. Base "" runs Drupal's own router; base "/x" (a subpath such as
- * GitHub Pages' /<repo>) needs our own: .ht.router.php forces SCRIPT_NAME=/index.php, i.e. base path "/".
+ * php -S in the guest, wait until it listens. Our router tells PHP when the browser page is on HTTPS (the shell
+ * sends X-Forwarded-Proto): otherwise Drupal redirects to http:// URLs, which the browser blocks, e.g. after login.
+ * Base "" then runs Drupal's own router; base "/x" (a subpath such as GitHub Pages' /<repo>) can't:
+ * .ht.router.php forces SCRIPT_NAME=/index.php, i.e. base path "/".
  * /srv/x → /app/web, so DOCUMENT_ROOT + the request path finds real files; everything else runs index.php as /x/index.php.
  */
 export async function phpServer(vm, { base = "", log = () => {}, ini = [] } = {}) {
   let docroot = "/app/web";
-  let router = "/app/web/.ht.router.php";
+  let setup = "mkdir -p /srv";
+  let route = "return require '/app/web/.ht.router.php';";
   if (base) {
     if (!/^(\/[A-Za-z0-9._-]+)+$/.test(base)) throw new Error(`bad base path: ${base}`);
     docroot = "/srv";
-    router = "/srv/.router.php";
-    await sh(vm, `mkdir -p /srv && ln -sfn /app/web /srv${base} && cat > ${router} <<'EOF'
-<?php
-$base = '${base}';
+    setup += ` && ln -sfn /app/web /srv${base}`;
+    route = `$base = '${base}';
 $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
 if ($path !== $base . '/' && is_file($_SERVER['DOCUMENT_ROOT'] . $path)) return false;
 $_SERVER['SCRIPT_FILENAME'] = $_SERVER['DOCUMENT_ROOT'] . $base . '/index.php';
 $_SERVER['SCRIPT_NAME'] = $_SERVER['PHP_SELF'] = $base . '/index.php';
-require $_SERVER['SCRIPT_FILENAME'];
-EOF`);
+require $_SERVER['SCRIPT_FILENAME'];`;
   }
+  const router = "/srv/.router.php";
+  await sh(vm, `${setup} && cat > ${router} <<'EOF'
+<?php
+if (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https') $_SERVER['HTTPS'] = 'on';
+${route}
+EOF`);
   // -d: the CLI SAPI forces output_buffering=0 over php.ini; Drupal wants it on.
   const server = await vm.spawn(PHP[0], [...PHP.slice(1), "-d", "output_buffering=4096", ...ini.flatMap((e) => ["-d", e]),
     "-S", `0.0.0.0:${GUEST_PORT}`, "-t", docroot, router], { pty: false, cwd: "/app/web" });

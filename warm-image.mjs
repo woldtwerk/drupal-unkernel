@@ -4,13 +4,15 @@
 //
 //   node warm-image.mjs [image=web/drupal.ext4]
 //   BASE_PATH=/x   warm the site under a subpath, e.g. GitHub Pages /<repo>
-//   WARM_HOST=...  Host header, the deploy host: Drupal's page cache is keyed by it
+//   WARM_HOST=...  Host header, the deploy host: Drupal's page cache is keyed by it. A host other than this
+//                  machine is taken to serve HTTPS
 import { checkSupport, createKernel, openDisk } from "unkernel";
 import { guestHttp, startDrupal } from "./web/drupal-vm.mjs";
 
 const IMAGE = process.argv[2] ?? "web/drupal.ext4";
 const BASE_PATH = process.env.BASE_PATH ?? "";
 const HOST = process.env.WARM_HOST ?? "127.0.0.1:8787"; // default: what pnpm serve's page sends
+const HTTPS = !/^(127\.0\.0\.1|localhost)(:|$)/.test(HOST);
 const DB = "/var/lib/drupal/drupal.sqlite";
 
 const support = await checkSupport();
@@ -30,6 +32,7 @@ const jar = new Map();
 /** One request with the cookie jar. */
 async function request(method, path, form) {
   const headers = [["Host", HOST]];
+  if (HTTPS) headers.push(["X-Forwarded-Proto", "https"]);
   if (jar.size) headers.push(["Cookie", [...jar].map(([k, v]) => `${k}=${v}`).join("; ")]);
   if (form) headers.push(["Content-Type", "application/x-www-form-urlencoded"]);
   const t = Date.now();
