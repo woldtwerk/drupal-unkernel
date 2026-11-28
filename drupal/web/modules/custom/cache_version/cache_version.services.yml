@@ -1,0 +1,6 @@
+services:
+  cache_version.subscriber:
+    class: Drupal\cache_version\EventSubscriber\CacheVersionSubscriber
+    arguments: ['@database']
+    tags:
+      - { name: event_subscriber }

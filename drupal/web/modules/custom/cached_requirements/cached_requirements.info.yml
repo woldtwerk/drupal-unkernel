@@ -1,0 +1,6 @@
+name: 'Cached requirements check'
+type: module
+description: 'Caches the status check /admin/config runs on every load (seconds on the emulated CPU). The status report stays live and refreshes it.'
+core_version_requirement: ^11
+dependencies:
+  - drupal:system

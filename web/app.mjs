@@ -3,6 +3,8 @@
 // answers the service worker's requests for Drupal URLs.
 import { checkSupport, createKernel, resetHttpDisk } from "./unkernel/web.mjs";
 import { guestHttp, startDrupal } from "./drupal-vm.mjs";
+import { createLivePreview } from "./live-preview.mjs";
+import { createProxy } from "./proxy.mjs";
 
 // The shell is served at whatever path the visitor opened; the iframe starts there.
 const START = location.pathname + location.search + location.hash;
@@ -88,6 +90,11 @@ async function openAssetCache() {
 async function clearAssetCaches() {
   for (const key of await caches.keys()) if (key.startsWith(ASSET_CACHE_PREFIX)) await caches.delete(key);
 }
+// Editing an image style regenerates its derivatives under the same URLs.
+async function dropDerivatives() {
+  const cache = await assetCache;
+  for (const req of (await cache?.keys()) ?? []) if (req.url.includes("/files/styles/")) await cache.delete(req);
+}
 function cacheAsset(method, path, r) {
   if (method !== "GET" || r.status !== 200 || !STATIC_ASSET.test(path.split("?")[0]) || path.startsWith(BASE + "/system/files/")) return;
   if (r.headers.some(([k, v]) => /^set-cookie$/i.test(k) || (/^cache-control$/i.test(k) && /no-store|private/i.test(v)))) return;
@@ -111,6 +118,19 @@ const scheduleSync = () => {
 const DROP_REQUEST = /^(host|cookie|connection|content-length|accept-encoding|keep-alive|transfer-encoding)$/i;
 const DROP_RESPONSE = /^(set-cookie|connection|transfer-encoding|keep-alive)$/i;
 
+// Page cache and write queue in front of the guest.
+const proxy = createProxy({
+  cookie: () => [...jar].map(([k, v]) => `${k}=${v}`).join("; "),
+  send: async (req) => {
+    const r = await guestHttp(vm, req);
+    for (const [k, v] of r.headers) if (/^set-cookie$/i.test(k)) storeCookie(v);
+    cacheAsset(req.method, req.path, r);
+    if (req.method !== "GET" && req.path.includes("/image-styles/")) await dropDerivatives().catch(() => {});
+    return r;
+  },
+});
+const preview = createLivePreview(() => $("site").contentDocument);
+
 // One tab owns the VM (and the IndexedDB overlay); sw.js asks which one before routing to it.
 let owner = false;
 navigator.serviceWorker.addEventListener("message", async (e) => {
@@ -124,18 +144,17 @@ navigator.serviceWorker.addEventListener("message", async (e) => {
     await ready;
     const h = headers.filter(([k]) => !DROP_REQUEST.test(k));
     h.push(["Host", location.host]);
-    if (jar.size) h.push(["Cookie", [...jar].map(([k, v]) => `${k}=${v}`).join("; ")]);
-    const r = await guestHttp(vm, { method, path, headers: h, body });
-    for (const [k, v] of r.headers) if (/^set-cookie$/i.test(k)) storeCookie(v);
-    cacheAsset(method, path, r);
-    const out = r.body.slice().buffer;
+    if (method === "PATCH") preview.edit(path, body);
+    const r = await proxy({ method, path, headers: h, body });
+    preview.response(path, r);
+    const out = r.body.slice().buffer; // a copy: the cache keeps r.body
     port.postMessage({
       status: r.status,
       statusText: r.statusText,
       headers: r.headers.filter(([k]) => !DROP_RESPONSE.test(k)),
       body: out,
     }, [out]);
-    log(`${method} ${path} → ${r.status} (${Math.round(performance.now() - t0)} ms)`);
+    log(`${method} ${path} → ${r.status} (${Math.round(performance.now() - t0)} ms)${r.cached ? " (cached)" : ""}`);
     scheduleSync();
   } catch (err) {
     log(`${method} ${path} failed: ${err.message}`);

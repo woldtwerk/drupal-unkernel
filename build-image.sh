@@ -37,11 +37,13 @@ rm "$STAGE/app/composer.json"
 cp php-aarch64/php php-aarch64/php.ini "$STAGE/php/"
 cp db/drupal.sqlite "$STAGE/db/"
 
-# content + 256 MiB headroom for uploads, caches and the DB growing
-SIZE_MB=$(( $(du -sm "$STAGE" | cut -f1) + 256 ))
+# content + 256 MiB headroom for uploads, caches and the DB growing, + 160 MiB for what the warm-up below writes
+SIZE_MB=$(( $(du -sm "$STAGE" | cut -f1) + 256 + 160 ))
 # Drupal CMS is many small files: size inodes from the real count (x2 for caches/uploads)
 INODES=$(( $(find "$STAGE" | wc -l) * 2 + 10000 ))
 rm -f "$OUT"
 mke2fs -q -t ext4 -L kwdata -b 4096 -N "$INODES" -d "$STAGE" -F "$OUT" "${SIZE_MB}M"
 [ -d build ] && chmod -R u+w build; rm -rf build
+# Warm the image in place, in the guest (BASE_PATH, WARM_HOST: see warm-image.mjs)
+node warm-image.mjs "$OUT"
 echo "built $OUT (${SIZE_MB} MiB, sparse: $(du -h "$OUT" | cut -f1) on disk)"

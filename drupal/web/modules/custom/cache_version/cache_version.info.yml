@@ -1,0 +1,6 @@
+name: 'Cache version header'
+type: module
+description: 'Sends the number of cache tag invalidations as X-Cache-Version, for the page cache of the browser shell.'
+core_version_requirement: ^11
+dependencies:
+  - drupal:system

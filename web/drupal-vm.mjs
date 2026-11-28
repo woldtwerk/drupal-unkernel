@@ -16,6 +16,7 @@ export async function startDrupal(vm, log = () => {}, base = "") {
   // The image (label kwdata) is mounted at /data by unkernel's init.
   await sh(vm, [
     "mountpoint -q /data || { echo 'drupal image not mounted at /data' >&2; exit 1; }",
+    "mkdir -p /data/opcache",
     "mkdir -p /app /opt/php /var/lib",
     "mountpoint -q /app || mount --bind /data/app /app",
     "mountpoint -q /opt/php || mount --bind /data/php /opt/php",
@@ -23,7 +24,9 @@ export async function startDrupal(vm, log = () => {}, base = "") {
   ].join(" && "));
   log((await vm.exec(PHP[0], [...PHP.slice(1), "-v"])).stdout.split("\n")[0]);
 
-  return phpServer(vm, { base, log });
+  // Compiled opcodes persist in the image, so the first request after a boot doesn't recompile thousands of files.
+  // Not in php.ini: run.mjs and drush.mjs use it without /data, and PHP dies on a missing directory.
+  return phpServer(vm, { base, log, ini: ["opcache.file_cache=/data/opcache"] });
 }
 
 /**
@@ -31,7 +34,7 @@ export async function startDrupal(vm, log = () => {}, base = "") {
  * GitHub Pages' /<repo>) needs our own: .ht.router.php forces SCRIPT_NAME=/index.php, i.e. base path "/".
  * /srv/x → /app/web, so DOCUMENT_ROOT + the request path finds real files; everything else runs index.php as /x/index.php.
  */
-export async function phpServer(vm, { base = "", log = () => {} } = {}) {
+export async function phpServer(vm, { base = "", log = () => {}, ini = [] } = {}) {
   let docroot = "/app/web";
   let router = "/app/web/.ht.router.php";
   if (base) {
@@ -49,8 +52,8 @@ require $_SERVER['SCRIPT_FILENAME'];
 EOF`);
   }
   // -d: the CLI SAPI forces output_buffering=0 over php.ini; Drupal wants it on.
-  const server = await vm.spawn(PHP[0], [...PHP.slice(1), "-d", "output_buffering=4096", "-S", `0.0.0.0:${GUEST_PORT}`,
-    "-t", docroot, router], { pty: false, cwd: "/app/web" });
+  const server = await vm.spawn(PHP[0], [...PHP.slice(1), "-d", "output_buffering=4096", ...ini.flatMap((e) => ["-d", e]),
+    "-S", `0.0.0.0:${GUEST_PORT}`, "-t", docroot, router], { pty: false, cwd: "/app/web" });
   const dec = new TextDecoder();
   server.stdout.pipeTo(new WritableStream({ write: (b) => log(dec.decode(b).trimEnd()) })).catch(() => {});
   server.stderr.pipeTo(new WritableStream({ write: (b) => log(dec.decode(b).trimEnd()) })).catch(() => {});

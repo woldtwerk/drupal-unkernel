@@ -8,7 +8,8 @@ cd "$(dirname "$0")"
 
 TEMPLATE=drupal/mercury_demo:1.1.1
 # Core modules the site template enables that this PoC doesn't want
-CORE_REMOVED="announcements_feed big_pipe dblog package_manager update"
+# automated_cron: php -S holds the response open while cron runs, so a request every 3 h hung for a minute
+CORE_REMOVED="announcements_feed automated_cron big_pipe dblog package_manager update"
 WORK=build/install
 GUEST_DB=/var/lib/drupal/drupal.sqlite # where run.mjs and the browser image put the DB
 
@@ -30,10 +31,20 @@ remove=$CORE_REMOVED
 for m in $(drush pm:list --status=enabled --type=module --field=name); do
   [ -n "$(find drupal/web -name "$m.info.yml" -print -quit)" ] || remove+=" $m"
 done
+# Also off: Klaro re-parsing the whole HTML of every response in PHP (~40% of a page), security
+# advisories (no network in the guest: /admin/config waited 5 s on the HTTP timeout), and CSS/JS
+# aggregation (PHP builds each aggregate on first use, ~1 s each, with every other request queued behind it)
 drush php:eval '\Drupal::configFactory()->getEditable("mailsystem.settings")
   ->set("defaults.sender", "php_mail")->set("defaults.formatter", "php_mail")
-  ->clear("modules.symfony_mailer_lite")->save();'
+  ->clear("modules.symfony_mailer_lite")->save();
+  \Drupal::configFactory()->getEditable("klaro.settings")->set("auto_decorate_final_html", FALSE)->save();
+  \Drupal::configFactory()->getEditable("system.advisories")->set("enabled", FALSE)->save();
+  \Drupal::configFactory()->getEditable("system.performance")
+    ->set("css.preprocess", FALSE)->set("js.preprocess", FALSE)->save();'
 drush pm:uninstall -y $remove
+# This repo's modules (drupal/web/modules/custom): /admin/config stops re-running every status check,
+# and responses carry the version the browser shell's page cache watches
+drush pm:install -y cached_requirements cache_version
 
 # Pre-generate every image style derivative natively: in the guest each one takes seconds.
 # Existing files are served directly (no itok check). Canvas's parametrized widths get the
@@ -83,6 +94,3 @@ sed "s#'database' => '../drupal.sqlite'#'database' => '$GUEST_DB'#" \
 rsync -a --delete --exclude=/php/ "$WORK/web/sites/default/files/" drupal/web/sites/default/files/
 chmod -R u+w "$WORK"; rm -rf "$WORK"
 echo "installed: db/drupal.sqlite (uninstalled:$remove)"
-
-# Warm the caches in the guest (needs php-aarch64/php: pnpm build-php), at the image's paths
-node run.mjs --warm

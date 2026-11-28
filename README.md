@@ -14,7 +14,7 @@ tab: any URL, e.g. /node/1 (shell page, files in /_shell/)       service worker 
 │  ├─ /dev/wda = drupal.ext4, label kwdata → /data                 → postMessage to the shell page
 │  │    lazy HTTP Range reads, copy-on-write overlay in IndexedDB  ← status, headers, body
 │  ├─ /app, /opt/php: bind mounts of /data/app, /data/php
-│  └─ php -S :8000  ← raw HTTP/1.0 over vm.connect() + cookie jar in the page
+│  └─ php -S :8000  ← raw HTTP/1.0 over vm.connect() + cookie jar, page cache and write queue in the page
 ├─ Cache API: static assets (css/js/fonts/images) per image ETag     cached assets are answered here, no guest
 └─ <iframe src="/node/1">  the Drupal site; its URL is mirrored into the address bar
 ```
@@ -30,13 +30,15 @@ pnpm serve             # http://127.0.0.1:8787/  (Chromium 137+ / JSPI)
 with the packages it requires, uninstalls every module `drupal/` doesn't ship (plus a few core ones), and keeps only
 the DB, `settings.php` and public files: reproducible from a fresh clone. Every image style derivative is
 generated natively there (~2.5 min, ~14 MB; in the guest each takes seconds), as WebP where a style asks for AVIF,
-since the guest's GD has no AVIF. It then warms Drupal's caches in the
-guest (`node run.mjs --warm`, at the image's `/app` paths): the browser's first page drops from ~2–3 min to ~30 s.
+since the guest's GD has no AVIF.
 
 `install-site` and `build-image` need host `php` (pdo_sqlite), `composer`, `rsync` and `mke2fs` (e2fsprogs;
 keg-only in Homebrew: add `$(brew --prefix e2fsprogs)/sbin` to `PATH`). `build-image` packs only what the site runs:
 files matched by `.imageignore` (tests, docs, lockfiles, dev tooling, recipes), modules/themes not installed in
 `db/drupal.sqlite` and Composer dev packages (Drush) stay out, so the browser's Extend page can't enable them.
+It then boots the image under Node and warms it in place (`warm-image.mjs`, needs `php-aarch64/php`): anonymous and
+logged-in pages, so Drupal's caches, compiled Twig templates and PHP's opcache file cache (`/data/opcache`, so a
+boot doesn't recompile thousands of files) ship in the image. No login session is kept.
 
 Login: `admin` / `admin` (local throwaway only). "Reset site" drops the IndexedDB overlay and cookies.
 Changes (content, config, logins) persist across reloads in IndexedDB.
@@ -45,18 +47,19 @@ Changes (content, config, logins) persist across reloads in IndexedDB.
 
 Works on a project site (`https://<user>.github.io/<repo>/`) or a domain root. The workflow's `BASE_PATH` defaults to
 `/<repo>`: set it to `""` for a user site or custom domain. Settings → Pages → Source: GitHub Actions.
-`web/drupal.ext4` (541 MB) is over git's limit and built from gitignored inputs, so build it locally and upload it as a
+`web/drupal.ext4` (~700 MB, sparse) is over git's limit and built from gitignored inputs, so build it locally and upload it as a
 release asset. Warm it for the deploy host (Drupal's page cache is keyed by host):
 
 ```sh
-BASE_PATH=/drupal-unkernel WARM_HOST=woldtwerk.github.io pnpm install-site   # BASE_PATH/WARM_HOST optional
-pnpm build-image
+BASE_PATH=/drupal-unkernel WARM_HOST=woldtwerk.github.io pnpm build-image   # after install-site; both variables optional
 gh release create image-$(date +%F) web/drupal.ext4   # or: gh release upload <tag> web/drupal.ext4 --clobber
 ```
 
 Publishing a release (or pushing `main`) deploys the latest release's image (`.github/workflows/pages.yml`).
 Range requests and the large file on Pages are untested. Local test of a subpath:
-`BASE=/drupal-unkernel pnpm serve` → http://127.0.0.1:8787/drupal-unkernel/. Under a subpath the guest runs
+`BASE_PATH=/drupal-unkernel pnpm build-image`, then `BASE=/drupal-unkernel pnpm serve` →
+http://127.0.0.1:8787/drupal-unkernel/ (the warmed caches hold URLs for the base path they were built with, so
+don't mix them). Under a subpath the guest runs
 `php -S` with its own router (`/srv/.router.php`), since Drupal's `.ht.router.php` forces base path `/`.
 
 ## Node
@@ -76,7 +79,7 @@ then `pnpm build-image` (browsers drop their old overlay when the image changes)
 
 ## Rebuild PHP
 
-`pnpm build-php` runs these steps (needed once before `install-site`, or after changing `craft.yml`):
+`pnpm build-php` runs these steps (needed once before `build-image`, or after changing `craft.yml`):
 
 ```sh
 git clone https://github.com/crazywhalecc/static-php-cli.git vendor-src/static-php-cli
@@ -85,8 +88,12 @@ bin/spc craft ../../php-aarch64/craft.yml   # PHP 8.5, SPC_TARGET=aarch64-linux-
 cp buildroot/bin/php ../../php-aarch64/php
 ```
 
-Extensions: bcmath ctype curl dom fileinfo filter gd(jpeg/webp/freetype) iconv mbstring opcache openssl
+Extensions: apcu bcmath ctype curl dom fileinfo filter gd(jpeg/webp/freetype) iconv mbstring opcache openssl
 pdo_sqlite phar posix session simplexml sodium sqlite3 tokenizer xml xmlreader xmlwriter zip zlib.
+
+`craft.yml` also tunes for the emulated CPU (`-O3`, LSE atomics, no frame pointers or stack protector) and forces
+PHP's tail-call VM (`php_cv_preserve_none=yes`): configure can't run its test when cross-compiling and would fall back
+to the slower CALL VM.
 
 ## Findings
 
@@ -101,16 +108,35 @@ pdo_sqlite phar posix session simplexml sodium sqlite3 tokenizer xml xmlreader x
   `define_breakpoints` model provides the `custom` breakpoint group, so uninstalling it deleted all 29 responsive
   image styles and disabled `field_media_image` on the media image displays: media images won't render in those
   displays until breakpoints and responsive styles are recreated.
-- **Also removed:** Announcements, Automatic Updates, Autosave Form, BigPipe, Dashboard, Database Logging,
-  Symfony Mailer Lite, Drupical, Navigation Extra Tools, Package Manager, Project Browser, Redirect 404,
-  Scheduler Content Moderation Integration, SEO Checklist (+ Checklist API), Trash, Update Status, View Password.
-  Core modules are only uninstalled; contrib packages are `composer remove`d. Mail System now uses core's
-  `php_mail` instead of `symfony_mailer_lite`.
+- **Also removed:** Announcements, Automated Cron, Automatic Updates, Autosave Form, BigPipe, Dashboard,
+  Database Logging, Symfony Mailer Lite, Drupical, Navigation Extra Tools, Package Manager, Project Browser,
+  Redirect 404, Scheduler Content Moderation Integration, SEO Checklist (+ Checklist API), Trash, Update Status,
+  View Password. Core modules are only uninstalled; contrib packages are `composer remove`d. Mail System now uses
+  core's `php_mail` instead of `symfony_mailer_lite`. `php -S` holds the response open while Automated Cron runs
+  (a request every 3 h hung for a minute); nothing runs cron by itself now, so Scheduler only publishes when you
+  run it (`/admin/config/system/cron`).
+- **Turned off:** Klaro's processing of the final HTML (it re-parses every response in PHP, ~40% of a page),
+  security advisories (no network in the guest: `/admin/config` waited 5 s on the HTTP timeout) and CSS/JS
+  aggregation (PHP builds each aggregate on first use and `php -S` queues everything behind it: `/node/add` took
+  20 s on first visit, 7 s without).
+- **`/admin/config`:** core runs every status check on each load. `drupal/web/modules/custom/cached_requirements`
+  caches whether any failed until modules, entity types or fields change; the status report stays live and refreshes it.
 - **ext4 image:** the Drupal CMS tree is ~51k files and directories; inode count is sized from the tree.
-- **Speed (this machine):** install native 30 s vs. guest 480 s (~15×). Browser: shell boots in ~1 s, first
-  page ~40 s cold, admin pages 15–45 s cold, warm cached pages ~50–90 ms. `php -S` serves one request at a time,
-  so assets queue behind PHP requests on cold loads. Static assets are cached in the browser after their
-  first fetch, so repeat views don't touch the guest for them.
+- **Page cache (`web/proxy.mjs`):** the shell keeps GET responses in memory, so a repeat view doesn't reach PHP.
+  Anything that can change the site (POST, PATCH and DELETE except contextual links and Canvas's component form,
+  links with a CSRF `token`, cron, batch, logout) empties it, as does a new cookie or a higher `X-Cache-Version` (module `cache_version`: the number of cache tag
+  invalidations). Responses with a status message are never kept, entries expire after 30 minutes, and a reload
+  starts empty. One user and one tab only: changes made any other way are not seen.
+- **Canvas editing:** Canvas sends a request per typing pause without waiting, each seconds long. The shell sends one
+  at a time and drops those a newer one for the same component replaces, and writes typed text straight into the
+  preview until the server's render arrives (`web/live-preview.mjs`: plain text props only). `zend.assertions = -1`
+  makes PHP ~5–30% faster. Page title edits, undo, redo and structural changes send the whole page and stay slow.
+- **Speed (this machine, headless Chromium, freshly built image), click to finished screen:** repeat views
+  0.1–0.2 s (0.3–0.75 s with the CPU slowed 4×: ~110 CSS/JS files per admin page). First view after a change
+  0.5–1.8 s, Extend ~4 s. Boot to first page ~2 s, login ~3 s. Canvas editor ~9–11 s on first open, ~1 s when
+  nothing changed; selecting a component ~0.9 s, again ~0.1 s; typed text appears at once, the server render
+  4.5–7.5 s after the last key; other settings ~4.5 s; title, undo and redo ~10 s per request. Guest PHP is
+  ~15–20× slower than native, so whatever PHP has to render stays well above 200 ms.
 
 ## Licenses
 
