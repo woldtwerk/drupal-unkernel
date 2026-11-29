@@ -82,7 +82,9 @@ function storeCookie(setCookie) {
 
 async function openAssetCache() {
   try {
-    const head = await fetch(IMAGE, { method: "HEAD", cache: "no-store" });
+    // One byte rather than HEAD: HEAD asks for the gzip variant, which Pages' CDN builds from the whole image
+    // (10–20 s, and the disk's first read of the same URL waits behind it).
+    const head = await fetch(IMAGE, { headers: { range: "bytes=0-0" }, cache: "no-store" });
     const name = ASSET_CACHE_PREFIX + (head.headers.get("etag") ?? "").replace(/\W/g, "");
     for (const key of await caches.keys()) if (key.startsWith(ASSET_CACHE_PREFIX) && key !== name) await caches.delete(key);
     return await caches.open(name);
