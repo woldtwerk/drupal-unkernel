@@ -1,0 +1,5 @@
+services:
+  focal_point_css_preview.route_subscriber:
+    class: Drupal\focal_point_css_preview\EventSubscriber\RouteSubscriber
+    tags:
+      - { name: event_subscriber }

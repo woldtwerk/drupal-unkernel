@@ -46,8 +46,9 @@ drush config:delete -y editor.editor.easy_email
 drush config:delete -y filter.format.easy_email
 drush config:delete -y views.view.publishing_content display.block_scheduled
 # This repo's modules (drupal/web/modules/custom): /admin/config stops re-running every status check,
-# and responses carry the version the browser shell's page cache watches
-drush pm:install -y cached_requirements cache_version
+# responses carry the version the browser shell's page cache watches, and Focal Point's preview
+# crops the original with CSS instead of generating every style
+drush pm:install -y cached_requirements cache_version focal_point_css_preview
 
 # Pre-generate every image style derivative natively: in the guest each one takes seconds.
 # Existing files are served directly (no itok check). Canvas's parametrized widths get the

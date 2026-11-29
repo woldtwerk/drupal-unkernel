@@ -126,6 +126,8 @@ to the slower CALL VM.
   `/node/add` took 20 s on first visit, 7 s without).
 - **`/admin/config`:** core runs every status check on each load. `drupal/web/modules/custom/cached_requirements`
   caches whether any failed until modules, entity types or fields change; the status report stays live and refreshes it.
+- **Focal point preview:** `drupal/web/modules/custom/focal_point_css_preview` crops the original image with CSS;
+  Focal Point would generate every style for the unsaved crop, into the files public pages use.
 - **ext4 image:** the Drupal CMS tree is ~51k files and directories; inode count is sized from the tree.
 - **Page cache (`web/proxy.mjs`):** the shell keeps GET responses in memory, so a repeat view doesn't reach PHP.
   Anything that can change the site (POST, PATCH and DELETE except contextual links and Canvas's component form,

@@ -1,0 +1,8 @@
+preview:
+  version: VERSION
+  js:
+    js/focal_point_css_preview.js: {}
+  dependencies:
+    - core/drupal
+    - core/once
+    - focal_point/drupal.focal_point_preview

@@ -1,0 +1,6 @@
+name: 'Focal Point CSS preview'
+type: module
+description: 'Previews focal point image styles by cropping the original image with CSS, without generating or flushing derivatives.'
+core_version_requirement: ^11
+dependencies:
+  - focal_point:focal_point
