@@ -75,6 +75,56 @@ EOF`);
   }
 }
 
+// loginAs(): find or create the account for a git host identity (JSON on stdin, never part of the code),
+// give it the mapped role and print a one-time login path. An uncaught exception exits non-zero.
+const LOGIN_PHP = String.raw`
+use Drupal\Core\DrupalKernel;
+use Drupal\user\Entity\User;
+use Symfony\Component\HttpFoundation\Request;
+
+$in = json_decode(file_get_contents('php://stdin'), true, 2, JSON_THROW_ON_ERROR);
+$autoloader = require '/app/web/autoload.php';
+$request = Request::create('/');
+$kernel = DrupalKernel::createFromRequest($request, $autoloader, 'prod');
+$kernel->boot();
+$kernel->preHandle($request);
+
+if (!in_array($in['role'], ['administrator', 'content_editor'], true)) throw new InvalidArgumentException('bad role');
+// A version 5 UUID of the identity: it stays when the login is renamed.
+$hash = sha1($in['host'] . ':' . $in['id']);
+$uuid = sprintf('%s-%s-5%s-%x%s-%s', substr($hash, 0, 8), substr($hash, 8, 4), substr($hash, 13, 3),
+  hexdec($hash[16]) & 3 | 8, substr($hash, 17, 3), substr($hash, 20, 12));
+$users = \Drupal::entityTypeManager()->getStorage('user');
+$found = $users->loadByProperties(['uuid' => $uuid]);
+$account = reset($found) ?: User::create(['uuid' => $uuid, 'status' => 1]);
+if ($account->isBlocked()) throw new RuntimeException('the account ' . $account->getAccountName() . ' is blocked');
+
+$full = preg_replace('/[^a-z0-9@+_.-]/i', '_', $in['login'] . '@' . $in['host']);
+$name = substr($full, 0, 60);
+$taken = $users->getQuery()->accessCheck(false)->condition('name', $name)->condition('uuid', $uuid, '<>')->execute();
+if ($taken) $name = substr($full, 0, 51) . '-' . substr($hash, 0, 8);
+$account->setUsername($name);
+$account->removeRole('administrator');
+$account->removeRole('content_editor');
+$account->addRole($in['role']);
+$account->save();
+
+// Hash what the login request will load.
+$account = $users->loadUnchanged($account->id());
+$time = \Drupal::time()->getCurrentTime();
+echo "\n/user/reset/" . $account->id() . "/$time/" . user_pass_rehash($account, $time) . "/login\n";
+`;
+
+/** Drupal account for { host, id, login, role }: returns a one-time login path (without the base path). */
+export async function loginAs(vm, { host, id, login, role }) {
+  const r = await vm.exec(PHP[0], [...PHP.slice(1), "-d", "opcache.file_cache=/data/opcache", "-r", LOGIN_PHP],
+    { cwd: "/app/web", input: JSON.stringify({ host, id, login, role }) });
+  // Anchored: PHP may print warnings first.
+  const path = r.stdout.match(/^\/user\/reset\/\d+\/\d+\/[\w-]+\/login$/m)?.[0];
+  if (r.exitCode !== 0 || !path) throw new Error(`Drupal login failed (exit ${r.exitCode})\n${r.stdout}${r.stderr}`);
+  return path;
+}
+
 const enc = new TextEncoder();
 
 /**

@@ -2,7 +2,8 @@
 // copy-on-write overlay persisted in IndexedDB), runs php -S in the guest and
 // answers the service worker's requests for Drupal URLs.
 import { checkSupport, createKernel, resetHttpDisk } from "./unkernel/web.mjs";
-import { guestHttp, startDrupal } from "./drupal-vm.mjs";
+import { guestHttp, loginAs, startDrupal } from "./drupal-vm.mjs";
+import * as git from "./git-auth.mjs";
 import { createLivePreview } from "./live-preview.mjs";
 import { createPrefetcher } from "./prefetch.mjs";
 import { createProxy } from "./proxy.mjs";
@@ -122,6 +123,8 @@ const scheduleSync = () => {
 
 const DROP_REQUEST = /^(host|cookie|connection|content-length|accept-encoding|keep-alive|transfer-encoding)$/i;
 const DROP_RESPONSE = /^(set-cookie|connection|transfer-encoding|keep-alive)$/i;
+// Added to every request: Drupal derives URLs and the session cookie's name from them.
+const shellHeaders = () => [["Host", location.host], ...(location.protocol === "https:" ? [["X-Forwarded-Proto", "https"]] : [])];
 
 // Page cache and write queue in front of the guest.
 const proxy = createProxy({
@@ -168,9 +171,7 @@ navigator.serviceWorker.addEventListener("message", async (e) => {
   inflight++;
   try {
     await ready;
-    const h = headers.filter(([k]) => !DROP_REQUEST.test(k));
-    h.push(["Host", location.host]);
-    if (location.protocol === "https:") h.push(["X-Forwarded-Proto", "https"]);
+    const h = [...headers.filter(([k]) => !DROP_REQUEST.test(k)), ...shellHeaders()];
     if (navigate) {
       prefetcher.stop();
       if (method === "GET") navHeaders = h.filter(([k]) => !/^referer$/i.test(k));
@@ -196,6 +197,168 @@ navigator.serviceWorker.addEventListener("message", async (e) => {
 });
 navigator.serviceWorker.startMessages();
 
+// --- sign-in with the git host (git-auth.mjs); off without git.json
+let auth; // git.json
+let pending; // AbortController of the dialog's sign-in
+
+function showUser(user) {
+  $("user").textContent = user ? `${user.login} · ${user.role}` : "";
+  delete $("user").dataset.state;
+  $("sign-in").hidden = !auth || !!user;
+  $("sign-out").hidden = !user;
+}
+function showAuthError(text) {
+  $("user").textContent = text;
+  $("user").dataset.state = "error";
+}
+
+// Sign Drupal in with a one-time login link, fetched here rather than in the iframe so the user doesn't land
+// on the password form.
+async function drupalLogin(identity) {
+  inflight++;
+  try {
+    const path = BASE + (await loginAs(vm, identity));
+    const old = [...jar];
+    jar.clear(); // Drupal refuses the link while another user is logged in
+    saveJar();
+    try {
+      const r = await proxy({ method: "GET", path, headers: shellHeaders(), body: null });
+      const to = r.headers.find(([k]) => /^location$/i.test(k))?.[1];
+      // A refused link redirects too: only success carries the token.
+      if (!to?.includes("pass-reset-token=") || ![...jar.keys()].some((k) => /^S?SESS/.test(k))) {
+        throw new Error(`Drupal refused the one-time login (${r.status}${to ? ` → ${to}` : ""})`);
+      }
+      // Render the password form it redirects to, unseen: that uses up Drupal's "set your new password" message.
+      const form = new URL(to, location.origin);
+      await proxy({ method: "GET", path: form.pathname + form.search, headers: shellHeaders(), body: null })
+        .catch((err) => log(`sign-in: ${err.message}`));
+    } catch (err) {
+      jar.clear();
+      for (const [k, v] of old) jar.set(k, v);
+      saveJar();
+      throw err;
+    }
+  } finally {
+    inflight--;
+    scheduleSync(); // loginAs writes the DB outside HTTP
+  }
+}
+
+function reloadSite() {
+  let path = START;
+  try {
+    const l = $("site").contentWindow.location;
+    if (l.href !== "about:blank") path = l.pathname + l.search;
+  } catch {}
+  $("site").src = path;
+}
+
+// Starts with the boot: load git.json, then check who the stored session belongs to now.
+async function checkSession() {
+  auth = await git.loadConfig();
+  const stored = git.hasSession(); // asked first: loadSession discards a session that doesn't fit
+  const session = auth && git.loadSession(auth);
+  // git.json changed or is gone: the session goes, and with it the Drupal login it made.
+  if (stored && !session) {
+    log("sign-in: stored session discarded");
+    git.clearSession();
+    jar.clear();
+    saveJar();
+  }
+  if (!auth) return null;
+  showUser(null);
+  return session && git.identify(auth, session, (tokens) => git.saveSession(auth, { ...session, ...tokens }));
+}
+
+// Before the first page loads. Only a definitive refusal drops the stored session.
+async function resumeSession(checked) {
+  let identity, failure;
+  try {
+    identity = await checked;
+    if (!identity) return;
+    git.saveSession(auth, identity);
+    step(70, "Signing in…");
+    await drupalLogin(identity);
+  } catch (err) {
+    log(`sign-in: ${err.message}`);
+    if (!auth) return showAuthError(err.message); // invalid git.json
+    if (err.refused) {
+      git.clearSession();
+      failure = `Signed out: ${err.message}`;
+    } else if (identity) {
+      failure = err.message.split("\n")[0]; // the git host accepted, Drupal didn't
+    }
+    // An older Drupal session may hold another role.
+    if (failure) {
+      jar.clear();
+      saveJar();
+    }
+  }
+  showUser(git.loadSession(auth));
+  if (failure) showAuthError(failure);
+}
+
+const busy = (on) => {
+  $("auth-oauth").disabled = $("auth-submit").disabled = on;
+  if (!on) $("auth-cancel").disabled = false;
+};
+
+// getTokens runs synchronously up to its first await, so an OAuth popup opens within the click.
+async function signIn(getTokens) {
+  pending?.abort();
+  const { signal } = (pending = new AbortController());
+  $("auth-error").textContent = "";
+  busy(true);
+  try {
+    const identity = await git.identify(auth, await getTokens(signal));
+    signal.throwIfAborted();
+    // The Drupal login can't be called off, and a second one must not run beside it.
+    $("auth-cancel").disabled = $("sign-in").disabled = true;
+    await drupalLogin(identity);
+    git.saveSession(auth, identity);
+    showUser(identity);
+    $("auth").close();
+    reloadSite();
+  } catch (err) {
+    if (err.name === "AbortError") return;
+    log(`sign-in: ${err.message}`);
+    if (pending.signal === signal) $("auth-error").textContent = err.message;
+  } finally {
+    if (pending.signal === signal) {
+      busy(false);
+      $("sign-in").disabled = false;
+    }
+  }
+}
+
+$("sign-in").addEventListener("click", () => {
+  busy(false);
+  $("auth-error").textContent = "";
+  $("auth-token").value = "";
+  $("auth-oauth").textContent = `Sign in with ${git.BACKENDS[auth.name]}`;
+  $("auth-oauth").hidden = !git.canUseOAuth(auth);
+  $("auth-token-link").href = git.tokenPageURL(auth);
+  $("auth").showModal();
+});
+$("auth-oauth").addEventListener("click", () => signIn((signal) => git.signInWithOAuth(auth, signal)));
+$("auth-token-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const token = $("auth-token").value.trim();
+  if (token) signIn(async () => ({ token }));
+});
+$("auth-cancel").addEventListener("click", () => $("auth").close());
+$("auth").addEventListener("close", () => {
+  $("auth-token").value = ""; // Drupal's scripts can read this page
+  pending?.abort(); // Cancel or Escape
+});
+$("sign-out").addEventListener("click", () => {
+  git.clearSession();
+  jar.clear();
+  saveJar();
+  showUser(null);
+  reloadSite();
+});
+
 $("reset").addEventListener("click", async () => {
   if (!confirm("Discard all changes to the site (content, users, config) and start from the image?")) return;
   status("Resetting…");
@@ -204,6 +367,7 @@ $("reset").addEventListener("click", async () => {
   await clearAssetCaches().catch(() => {});
   jar.clear();
   saveJar();
+  git.clearSession();
   location.reload();
 });
 $("go").addEventListener("submit", (e) => {
@@ -233,11 +397,12 @@ $("site").addEventListener("load", () => {
 $("toggle-log").addEventListener("click", () => document.body.classList.toggle("show-log"));
 
 // A first visit's shell page came from the network, without sw.js's isolation headers: load it again through the
-// service worker, once.
+// service worker, once. Not with GitHub's sign-in popup, which stays without them (as in sw.js mayIsolate).
 async function reloadIsolated() {
   try {
     if (crossOriginIsolated) return sessionStorage.removeItem(RELOADED_KEY);
-    if (sessionStorage.getItem(RELOADED_KEY)) return;
+    const popupNeedsOpener = (config) => config?.name === "github" && git.canUseOAuth(config);
+    if (sessionStorage.getItem(RELOADED_KEY) || (await git.loadConfig().then(popupNeedsOpener, () => true))) return;
     if (!navigator.serviceWorker.controller) {
       await new Promise((ok) => {
         navigator.serviceWorker.addEventListener("controllerchange", ok, { once: true });
@@ -285,6 +450,8 @@ async function boot() {
 
   const t0 = performance.now();
   assetCache = openAssetCache(image);
+  const checked = checkSession(); // meanwhile
+  checked.catch(() => {}); // handled in resumeSession
   step(10, "Loading Linux…");
   // In a Web Worker: on this thread the CPU emulation would compete with the site's rendering
   // and with answering the service worker. The overlay is the same IndexedDB store as before.
@@ -310,7 +477,9 @@ async function boot() {
   step(60, "Starting PHP…");
   await startDrupal(vm, log, BASE, { workers: cpus > 1 ? 4 : 1 });
   log(`[boot] php -S ready after ${Math.round(performance.now() - t0)} ms`);
+  await resumeSession(checked);
   markReady();
+  $("sign-in").disabled = false;
 
   // The first page has no measurable progress (cold PHP and Drupal caches, a minute or more):
   // creep from 75 % towards 98 % until its HTML is parsed. Not the iframe's load event: that

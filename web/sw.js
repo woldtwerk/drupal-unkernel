@@ -24,7 +24,7 @@ self.addEventListener("fetch", (e) => {
   }
   if (url.origin !== location.origin || url.pathname.startsWith(BASE + "_shell/") || url.pathname === BASE + "sw.js") return;
   if (req.mode === "navigate" && req.destination === "document" && req.method === "GET") {
-    e.respondWith(fetch(new URL(BASE + "_shell/index.html", location.origin)).then(isolated));
+    e.respondWith(shellPage());
     return;
   }
   e.respondWith(fromDrupal(req, url));
@@ -36,6 +36,25 @@ function isolated(res) {
   headers.set("Cross-Origin-Opener-Policy", "same-origin");
   headers.set("Cross-Origin-Embedder-Policy", "credentialless");
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+}
+
+async function shellPage() {
+  const [page, isolate] = await Promise.all([fetch(new URL(BASE + "_shell/index.html", location.origin)), mayIsolate()]);
+  return isolate ? isolated(page) : page;
+}
+
+// COOP would cut GitHub's sign-in popup off from the page (git-auth.mjs viaWorker): not isolated with that sign-in
+// (github with base_url, as in app.mjs reloadIsolated), nor while git.json can't be read.
+async function mayIsolate() {
+  try {
+    const res = await fetch(new URL(BASE + "_shell/git.json", location.origin), { cache: "no-store" });
+    if (res.status === 404) return true;
+    if (!res.ok) return false;
+    const { name, base_url } = (await res.json()).backend;
+    return !(name === "github" && base_url);
+  } catch {
+    return false;
+  }
 }
 
 // unkernel asks the network first ("no-cache") and reads with "force-cache" after that. The cache never fails a read.

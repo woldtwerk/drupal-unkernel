@@ -43,6 +43,55 @@ boot doesn't recompile thousands of files) ship in the image. No login session i
 Login: `admin` / `admin` (local throwaway only). "Reset site" drops the IndexedDB overlay and cookies.
 Changes (content, config, logins) persist across reloads in IndexedDB.
 
+## Sign in with GitHub, GitLab or Gitea/Forgejo
+
+Off unless `web/git.json` exists. Modelled on [Sveltia CMS](https://github.com/sveltia/sveltia-cms), with its option
+names: the shell asks the git host who you are and what you may do in `repo`, then logs Drupal in as `login@host` with
+the matching role. The guest has no network, so the git token never enters it. One of:
+
+```json
+{ "backend": { "name": "github", "repo": "owner/repo", "base_url": "https://sveltia-cms-auth.example.workers.dev" } }
+{ "backend": { "name": "gitlab", "repo": "group/subgroup/project", "app_id": "<application ID>" } }
+{ "backend": { "name": "gitea", "repo": "owner/repo", "base_url": "https://codeberg.org", "app_id": "<client ID>" } }
+```
+
+`base_url` is the authenticator Worker for GitHub (optional), the instance for GitLab (default `https://gitlab.com`)
+and for Gitea/Forgejo (required). The GitHub Pages deploy publishes `web/`, so commit `web/git.json` (it holds no
+secrets).
+
+| Access to the repository | Drupal role |
+| --- | --- |
+| GitHub admin or maintain, GitLab project administration (Maintainer, Owner), Gitea admin | `administrator` |
+| push (GitLab: Developer) | `content_editor` |
+| anything else | sign-in refused |
+
+The role is checked again whenever the page is reloaded. Changing the backend in `git.json`, or removing the file,
+signs users out of the shell and Drupal on their next visit.
+
+**OAuth** needs an app registration. For GitLab and Gitea/Forgejo the redirect URI is
+`<site>/_shell/auth-callback.html`, e.g. `http://127.0.0.1:8787/_shell/auth-callback.html`.
+
+- **GitLab:** add an application that is *not* confidential, with the `api` scope; put its ID in `app_id`.
+- **Gitea/Forgejo/Codeberg:** add an OAuth2 application that is not a confidential client; put its client ID in
+  `app_id`. A self-hosted instance must allow cross-origin requests from the site (`[cors]` in `app.ini`).
+- **GitHub:** deploy the [sveltia-cms-auth](https://github.com/sveltia/sveltia-cms-auth) Worker and put its URL in
+  `base_url`. Create a GitHub App with callback URL `<worker>/callback` and repository permission Contents: read and
+  write, install it on the repository, and make it public if other users must sign in. Give the Worker the app's client
+  ID and secret, and set `ALLOWED_DOMAINS` to the site's hostname.
+
+**Token sign-in** needs no registration (without `base_url` it is GitHub's only way): paste a personal access token
+(GitHub: Contents read and write; GitLab: `api`; Gitea/Forgejo: repository read and write, user read). GitHub
+fine-grained tokens don't work for invited collaborators on a personal repository: use a classic token with `repo`.
+
+Caveats:
+
+- Roles only shape the UI: the whole site runs in the visitor's browser. The repository permissions are the real
+  protection.
+- The local `admin` / `admin` password login still works.
+- Tokens are kept in `localStorage`, which scripts Drupal serves can read: use a dedicated domain (all project sites of
+  a `<user>.github.io` share one origin).
+- Codeberg/Forgejo OAuth tokens have full access to the account, whatever scopes are requested.
+
 ## GitHub Pages
 
 Works on a project site (`https://<user>.github.io/<repo>/`) or a domain root. The workflow's `BASE_PATH` defaults to
@@ -137,8 +186,9 @@ to the slower CALL VM.
   changes made any other way are not seen.
 - **Several CPUs:** unkernel's SMP kernel on half the machine's threads (at most 4) with 4 `php -S` workers. A single
   request is no faster; parallel ones are. It needs a cross-origin isolated page: Pages can't set headers, so `sw.js`
-  adds COOP/COEP and the first visit reloads once. One CPU in browsers without COEP
-  `credentialless`, and on the first load after a `sw.js` update.
+  adds COOP/COEP and the first visit reloads once. One CPU with GitHub popup sign-in (`github` with `base_url` in
+  `git.json`: COOP breaks that popup), in browsers without COEP `credentialless`, and on the first load after a `sw.js`
+  update.
 - **Preloading (`web/prefetch.mjs`, needs 2+ CPUs):** after a page load the shell renders the admin menu's main pages,
   and any hovered link, into the page cache. It stops when you navigate, and after any change waits for the next page,
   so it can't use up a status message. A save can wait for the preloads already running.

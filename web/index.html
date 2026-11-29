@@ -44,6 +44,21 @@
       color: var(--text); font: inherit; font-size: 13px; cursor: pointer;
     }
     button:hover { border-color: var(--muted); }
+    button:disabled { opacity: .5; cursor: default; }
+    #user { color: var(--muted); font-size: 13px; }
+    #user:empty { display: none; }
+    #user[data-state="error"] { color: var(--error); }
+    dialog {
+      width: min(420px, calc(100% - 32px)); padding: 16px; border: 1px solid var(--line); border-radius: 8px;
+      background: var(--panel); color: var(--text);
+    }
+    dialog::backdrop { background: rgb(0 0 0 / .5); }
+    dialog .card { display: grid; gap: 10px; }
+    dialog h2 { font-size: 15px; margin: 0; }
+    dialog form { flex-wrap: wrap; }
+    dialog a { color: var(--muted); font-size: 13px; }
+    #auth-error { margin: 0; color: var(--error); white-space: pre-wrap; overflow-wrap: anywhere; }
+    #auth-error:empty { display: none; }
     main { position: relative; min-height: 0; }
     iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; }
     #boot {
@@ -72,6 +87,9 @@
     <form id="go"><input id="path" value="/" aria-label="Drupal path"><button>Go</button></form>
     <button id="toggle-log" type="button">Console</button>
     <button id="reset" type="button">Reset site</button>
+    <span id="user"></span>
+    <button id="sign-in" type="button" hidden disabled>Sign in</button>
+    <button id="sign-out" type="button" hidden>Sign out</button>
   </header>
   <main>
     <iframe id="site" title="Drupal"></iframe>
@@ -85,6 +103,20 @@
     </div>
   </main>
   <pre id="log"></pre>
+  <dialog id="auth" aria-labelledby="auth-title">
+    <div class="card">
+      <h2 id="auth-title">Sign in</h2>
+      <button id="auth-oauth" type="button">Sign in with Git</button>
+      <form id="auth-token-form">
+        <input id="auth-token" type="password" aria-label="Personal access token" placeholder="Personal access token"
+          autocomplete="off" required>
+        <button id="auth-submit">Sign in with token</button>
+      </form>
+      <a id="auth-token-link" target="_blank" rel="noopener">Create a token</a>
+      <p id="auth-error" role="alert"></p>
+      <button id="auth-cancel" type="button">Cancel</button>
+    </div>
+  </dialog>
   <script type="module" src="/_shell/app.mjs"></script>
 </body>
 </html>
