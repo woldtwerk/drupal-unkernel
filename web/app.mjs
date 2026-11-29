@@ -4,6 +4,7 @@
 import { checkSupport, createKernel, resetHttpDisk } from "./unkernel/web.mjs";
 import { guestHttp, startDrupal } from "./drupal-vm.mjs";
 import { createLivePreview } from "./live-preview.mjs";
+import { createPrefetcher } from "./prefetch.mjs";
 import { createProxy } from "./proxy.mjs";
 
 // The shell is served at whatever path the visitor opened; the iframe starts there.
@@ -19,6 +20,9 @@ const ASSET_CACHE_PREFIX = "drupal-assets-";
 const STATIC_ASSET = /\.(css|js|mjs|woff2?|ttf|otf|svg|png|jpe?g|gif|webp|avif|ico)$/i;
 let assetCache; // Promise<Cache | null>
 const LOG_LINES = 500;
+// Several CPUs need shared memory, so a cross-origin isolated page (sw.js).
+const cpus = crossOriginIsolated ? Math.min(4, Math.floor(navigator.hardwareConcurrency / 2)) || 1 : 1;
+const RELOADED_KEY = "drupal-poc-isolate";
 
 const $ = (id) => document.getElementById(id);
 const status = (text, state = "busy") => {
@@ -130,6 +134,27 @@ const proxy = createProxy({
   },
 });
 const preview = createLivePreview(() => $("site").contentDocument);
+// Likely next pages, rendered ahead on the spare CPUs.
+let navHeaders; // of the last page navigation: a prefetch needs the same proxy cache key as the click
+const prefetcher = createPrefetcher({
+  base: BASE,
+  concurrency: cpus - 1,
+  writes: proxy.writes,
+  load: async (path) => {
+    if (!navHeaders) return;
+    const t0 = performance.now();
+    inflight++;
+    try {
+      const r = await proxy({ method: "GET", path, headers: navHeaders, body: null });
+      log(`GET ${path} → ${r.status} (${Math.round(performance.now() - t0)} ms)${r.cached ? " (cached)" : ""} (prefetch)`);
+    } catch (err) {
+      log(`GET ${path} failed: ${err.message} (prefetch)`);
+    } finally {
+      inflight--;
+      scheduleSync();
+    }
+  },
+});
 
 // One tab owns the VM (and the IndexedDB overlay); sw.js asks which one before routing to it.
 let owner = false;
@@ -137,7 +162,7 @@ navigator.serviceWorker.addEventListener("message", async (e) => {
   if (e.data?.type === "drupal-owner?") return e.ports[0].postMessage(owner);
   if (e.data?.type !== "drupal-http") return;
   const port = e.ports[0];
-  const { method, path, headers, body } = e.data;
+  const { method, path, headers, body, navigate } = e.data;
   const t0 = performance.now();
   inflight++;
   try {
@@ -145,6 +170,10 @@ navigator.serviceWorker.addEventListener("message", async (e) => {
     const h = headers.filter(([k]) => !DROP_REQUEST.test(k));
     h.push(["Host", location.host]);
     if (location.protocol === "https:") h.push(["X-Forwarded-Proto", "https"]);
+    if (navigate) {
+      prefetcher.stop();
+      if (method === "GET") navHeaders = h.filter(([k]) => !/^referer$/i.test(k));
+    }
     if (method === "PATCH") preview.edit(path, body);
     const r = await proxy({ method, path, headers: h, body });
     preview.response(path, r);
@@ -197,9 +226,30 @@ $("site").addEventListener("load", () => {
     }
     $("path").value = (BASE && l.pathname.startsWith(BASE + "/") ? l.pathname.slice(BASE.length) : l.pathname) + l.search;
     history.replaceState(null, "", l.pathname + l.search + l.hash);
+    prefetcher.page($("site").contentDocument);
   } catch {}
 });
 $("toggle-log").addEventListener("click", () => document.body.classList.toggle("show-log"));
+
+// A first visit's shell page came from the network, without sw.js's isolation headers: load it again through the
+// service worker, once.
+async function reloadIsolated() {
+  try {
+    if (crossOriginIsolated) return sessionStorage.removeItem(RELOADED_KEY);
+    if (sessionStorage.getItem(RELOADED_KEY)) return;
+    if (!navigator.serviceWorker.controller) {
+      await new Promise((ok) => {
+        navigator.serviceWorker.addEventListener("controllerchange", ok, { once: true });
+        setTimeout(ok, 3000); // a Shift+Reload page never gets a controller
+      });
+    }
+    sessionStorage.setItem(RELOADED_KEY, "1");
+  } catch {
+    return; // no sessionStorage: a reload could loop
+  }
+  location.reload();
+  await new Promise(() => {});
+}
 
 async function boot() {
   const support = await checkSupport();
@@ -208,6 +258,7 @@ async function boot() {
   step(2, "Registering service worker…");
   await navigator.serviceWorker.register(BASE + "/sw.js", { scope: BASE + "/" });
   await navigator.serviceWorker.ready;
+  await reloadIsolated();
 
   const t0 = performance.now();
   assetCache = openAssetCache();
@@ -216,6 +267,7 @@ async function boot() {
   // and with answering the service worker. The overlay is the same IndexedDB store as before.
   vm = await createKernel({
     worker: true,
+    cpus,
     disks: [{ kind: "http", url: IMAGE, persist: DISK_NAME }],
     memoryMiB: 1024,
     memoryFallbackMiB: [768, 512],
@@ -229,11 +281,11 @@ async function boot() {
       if (stages[p.stage]) step(...stages[p.stage]);
     },
   });
-  log(`[boot] kernel up in ${Math.round(performance.now() - t0)} ms`);
+  log(`[boot] kernel up in ${Math.round(performance.now() - t0)} ms, ${cpus} CPU${cpus > 1 ? "s" : ""}`);
   vm.exited.then(({ code, reason }) => status(`Linux exited (${reason ?? code})`, "error"));
 
   step(60, "Starting PHP…");
-  await startDrupal(vm, log, BASE);
+  await startDrupal(vm, log, BASE, { workers: cpus > 1 ? 4 : 1 });
   log(`[boot] php -S ready after ${Math.round(performance.now() - t0)} ms`);
   markReady();
 

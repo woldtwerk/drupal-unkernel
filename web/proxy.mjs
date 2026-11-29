@@ -1,4 +1,5 @@
-// The shell's page cache and write queue in front of php -S, which answers one request at a time.
+// The shell's page cache and write queue in front of php -S, whose workers answer requests in parallel: reads may
+// overlap each other, a write never overlaps a cacheable read, or Drupal could cache what it read before the edit.
 // The site has one user and every change goes through here, so a write is the signal to drop the cache.
 // Paths may start with a base path: none of these are anchored at the start.
 const STATIC_ASSET = /\.(css|js|mjs|woff2?|ttf|otf|svg|png|jpe?g|gif|webp|avif|ico)$/i;
@@ -12,7 +13,7 @@ const MAX_BODY = 2 * 1024 * 1024;
 
 const header = (headers, name) => headers.find(([k]) => k.toLowerCase() === name)?.[1];
 
-/** "pass": send at once; "read": cacheable; "write": one at a time, drops the cache. */
+/** "pass": send at once; "read": cacheable; "write": alone (no other write, no read), drops the cache. */
 function classify({ method, path, headers }) {
   const pathname = path.split("?")[0];
   if (method === "HEAD") return "pass";
@@ -48,6 +49,7 @@ function storable({ status, headers, body }) {
 /**
  * send(req) performs a request and resolves to { status, statusText, headers, body }; cookie() is the current
  * Cookie header. Returns request(req). Responses are shared with the cache: callers copy body, never mutate it.
+ * request.writes() is -1 while a write is queued or running, else the number of writes issued so far.
  */
 export function createProxy({ send, cookie }) {
   const cache = new Map(); // key → { res, at }, least recently used first
@@ -56,6 +58,8 @@ export function createProxy({ send, cookie }) {
   let version = -1; // highest x-cache-version seen
   let queue = Promise.resolve(); // settles when every write issued so far is done
   let writing = 0; // writes queued or running
+  let issued = 0; // writes ever issued
+  const reads = new Set(); // forwarded reads in flight: the next write waits for them
   let tail = null; // newest write, while not sent yet
   let current = null; // write being sent
 
@@ -102,7 +106,12 @@ export function createProxy({ send, cookie }) {
     }
     if (pending.has(key)) return pending.get(key);
     const sentIn = generation;
-    const result = forward(full)
+    // No await between `await queue` and here: a write issued after this read must find it in reads.
+    const sent = forward(full);
+    const settled = () => reads.delete(sent);
+    reads.add(sent);
+    sent.then(settled, settled);
+    const result = sent
       .then((res) => {
         if (!writing && sentIn === generation && storable(res)) {
           cache.set(key, { res, at: Date.now() });
@@ -117,6 +126,7 @@ export function createProxy({ send, cookie }) {
 
   function write(req) {
     const key = coalesceKey(req);
+    issued++;
     clear();
     // Not sent yet: the newer request replaces it, and both callers get its response.
     if (key && tail?.key === key) {
@@ -128,7 +138,8 @@ export function createProxy({ send, cookie }) {
     // or the editor would swap the preview back to stale text.
     if (key && !tail && current?.key === key) current.next = job;
     writing++;
-    job.sent = queue.then(() => {
+    // reads is looked at only after the earlier writes: reads waiting for those are sent by then.
+    job.sent = queue.then(() => Promise.allSettled(reads)).then(() => {
       if (tail === job) tail = null;
       current = job;
       return forward(withCookie(job.req));
@@ -143,9 +154,11 @@ export function createProxy({ send, cookie }) {
     return job.result;
   }
 
-  return async function request(req) {
+  async function request(req) {
     const kind = classify(req);
     if (kind === "pass") return forward(withCookie(req));
     return kind === "read" ? read(req) : write(req);
-  };
+  }
+  request.writes = () => (writing ? -1 : issued);
+  return request;
 }

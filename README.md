@@ -10,11 +10,11 @@ user programs, whatever the host CPU.
 
 ```
 tab: any URL, e.g. /node/1 (shell page, files in /_shell/)       service worker (scope /)
-├─ unkernel.wasm (Linux 7.3, base shell, 1 CPU) in a Web Worker    top-level page loads → the shell page
+├─ unkernel.wasm (Linux 7.3, base shell, 1–4 CPUs) in Web Workers  top-level page loads → the shell page
 │  ├─ /dev/wda = drupal.ext4, label kwdata → /data                 → postMessage to the shell page
 │  │    lazy HTTP Range reads, copy-on-write overlay in IndexedDB  ← status, headers, body
 │  ├─ /app, /opt/php: bind mounts of /data/app, /data/php
-│  └─ php -S :8000  ← raw HTTP/1.0 over vm.connect() + cookie jar, page cache and write queue in the page
+│  └─ php -S :8000  ← raw HTTP/1.0 over vm.connect() + cookie jar, page cache, write queue and preloading in the page
 ├─ Cache API: static assets (css/js/fonts/images) per image ETag     cached assets are answered here, no guest
 └─ <iframe src="/node/1">  the Drupal site; its URL is mirrored into the address bar
 ```
@@ -118,8 +118,8 @@ to the slower CALL VM.
   run it (`/admin/config/system/cron`).
 - **Turned off:** Klaro's processing of the final HTML (it re-parses every response in PHP, ~40% of a page),
   security advisories (no network in the guest: `/admin/config` waited 5 s on the HTTP timeout) and CSS/JS
-  aggregation (PHP builds each aggregate on first use and `php -S` queues everything behind it: `/node/add` took
-  20 s on first visit, 7 s without).
+  aggregation (PHP builds each aggregate on first use and, with one `php -S` worker, queues everything behind it:
+  `/node/add` took 20 s on first visit, 7 s without).
 - **`/admin/config`:** core runs every status check on each load. `drupal/web/modules/custom/cached_requirements`
   caches whether any failed until modules, entity types or fields change; the status report stays live and refreshes it.
 - **ext4 image:** the Drupal CMS tree is ~51k files and directories; inode count is sized from the tree.
@@ -127,17 +127,29 @@ to the slower CALL VM.
   Anything that can change the site (POST, PATCH and DELETE except contextual links and Canvas's component form,
   links with a CSRF `token`, cron, batch, logout) empties it, as does a new cookie or a higher `X-Cache-Version` (module `cache_version`: the number of cache tag
   invalidations). Responses with a status message are never kept, entries expire after 30 minutes, and a reload
-  starts empty. One user and one tab only: changes made any other way are not seen.
+  starts empty. Cacheable reads run in parallel, a write runs without them, as before. One user and one tab only:
+  changes made any other way are not seen.
+- **Several CPUs:** unkernel's SMP kernel on half the machine's threads (at most 4) with 4 `php -S` workers. A single
+  request is no faster; parallel ones are. It needs a cross-origin isolated page: Pages can't set headers, so `sw.js`
+  adds COOP/COEP and the first visit reloads once. One CPU in browsers without COEP
+  `credentialless`, and on the first load after a `sw.js` update.
+- **Preloading (`web/prefetch.mjs`, needs 2+ CPUs):** after a page load the shell renders the admin menu's main pages,
+  and any hovered link, into the page cache. It stops when you navigate, and after any change waits for the next page,
+  so it can't use up a status message. A save can wait for the preloads already running.
+- **Disk cache:** `sw.js` keeps the image blocks read so far (Cache API, per image ETag), so later visits download
+  little.
 - **Canvas editing:** Canvas sends a request per typing pause without waiting, each seconds long. The shell sends one
   at a time and drops those a newer one for the same component replaces, and writes typed text straight into the
   preview until the server's render arrives (`web/live-preview.mjs`: plain text props only). `zend.assertions = -1`
   makes PHP ~5–30% faster. Page title edits, undo, redo and structural changes send the whole page and stay slow.
-- **Speed (this machine, headless Chromium, freshly built image), click to finished screen:** repeat views
-  0.1–0.2 s (0.3–0.75 s with the CPU slowed 4×: ~110 CSS/JS files per admin page). First view after a change
-  0.5–1.8 s, Extend ~4 s. Boot to first page ~2 s, login ~3 s. Canvas editor ~9–11 s on first open, ~1 s when
-  nothing changed; selecting a component ~0.9 s, again ~0.1 s; typed text appears at once, the server render
-  4.5–7.5 s after the last key; other settings ~4.5 s; title, undo and redo ~10 s per request. Guest PHP is
-  ~15–20× slower than native, so whatever PHP has to render stays well above 200 ms.
+- **Speed (this machine, headless Chromium, freshly built image, 4 CPUs), click to finished screen:** repeat views
+  0.1–0.2 s. First view of a preloaded admin page 0.1–0.6 s (0.7–5 s without preloading). Right after a save
+  1.3–1.6 s, a few seconds later usually 0.2–0.5 s. `/admin/config` ~1.5 s every time (its status message keeps it
+  out of the cache). Boot to first page ~2.5 s, login ~4 s, save ~2.7 s. Canvas editor 7–12 s on first open, ~1 s
+  when nothing changed; typed text appears at once, the server render ~7 s after the last key; title, undo and redo
+  ~10 s per request. With the image behind a simulated Pages network (55 ms per request, 19 MB/s): first visit ~18 s
+  to the first page and ~24 s for the first login, a later visit ~5 s (36 s without the disk cache). Guest PHP is
+  ~15–20× slower than native, so whatever PHP has to render on click stays well above 100 ms.
 
 ## Licenses
 

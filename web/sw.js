@@ -1,20 +1,114 @@
 // Routes every same-origin request outside /_shell/ to Drupal: the shell page
 // (/_shell/index.html, answered for every top-level page load) owns the VM and
-// answers over a MessageChannel.
+// answers over a MessageChannel. Under /_shell/ only the disk image's blocks are handled: kept across visits.
 // "/" at a domain root, "/<repo>/" on GitHub Pages project sites.
 const BASE = new URL(self.registration.scope).pathname;
+// Not "drupal-assets-…": app.mjs deletes those.
+const DISK_CACHE = `drupal-disk ${BASE}`;
+const CHUNK = 262144; // unkernel's chunk size: its requests start on a chunk boundary
+const IMAGE = new URL(BASE + "_shell/drupal.ext4", location.origin).href;
+const VERSION = `${IMAGE}?version`; // the entry holding the ETag and size of the image the blocks are from
+const chunkKey = (etag, i) => `${IMAGE}?chunk=${i}&etag=${encodeURIComponent(etag)}`;
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 
 self.addEventListener("fetch", (e) => {
   const req = e.request;
   const url = new URL(req.url);
-  if (url.origin !== location.origin || url.pathname.startsWith(BASE + "_shell/") || url.pathname === BASE + "sw.js") return;
-  if (req.mode === "navigate" && req.destination === "document" && req.method === "GET") {
-    e.respondWith(fetch(new URL(BASE + "_shell/index.html", location.origin)));
+  if (url.origin === location.origin && url.pathname === BASE + "_shell/drupal.ext4" && req.method === "GET" && req.headers.has("range")) {
+    e.respondWith(readDisk(e, req));
     return;
   }
-  e.respondWith(toDrupal(req, url));
+  if (url.origin !== location.origin || url.pathname.startsWith(BASE + "_shell/") || url.pathname === BASE + "sw.js") return;
+  if (req.mode === "navigate" && req.destination === "document" && req.method === "GET") {
+    e.respondWith(fetch(new URL(BASE + "_shell/index.html", location.origin)).then(isolated));
+    return;
+  }
+  e.respondWith(fromDrupal(req, url));
+});
+
+// Cross-origin isolation, for the shared memory several CPUs need. credentialless: other origins' files still load.
+function isolated(res) {
+  const headers = new Headers(res.headers);
+  headers.set("Cross-Origin-Opener-Policy", "same-origin");
+  headers.set("Cross-Origin-Embedder-Policy", "credentialless");
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+}
+
+// unkernel asks the network first ("no-cache") and reads with "force-cache" after that. The cache never fails a read.
+async function readDisk(e, req) {
+  if (req.cache !== "force-cache") {
+    const res = await fetch(req);
+    if (res.ok) await diskVersion(res.headers).catch(() => {});
+    return res;
+  }
+  const hit = await fromDisk(req.headers.get("range")).catch(() => null);
+  if (hit) return hit;
+  const res = await fetch(req);
+  if (res.status === 206) e.waitUntil(toDisk(res.clone()).catch(() => {}));
+  return res;
+}
+
+// A new image has a new ETag: drop every block of the old one.
+async function diskVersion(headers) {
+  const etag = headers.get("etag");
+  const size = /\/(\d+)$/.exec(headers.get("content-range"))?.[1];
+  const old = await (await caches.open(DISK_CACHE)).match(VERSION);
+  if (etag && old?.headers.get("etag") === etag) return;
+  await caches.delete(DISK_CACHE);
+  if (etag && size) await (await caches.open(DISK_CACHE)).put(VERSION, new Response(null, { headers: { etag, "x-size": size } }));
+}
+
+/** The 206 response for a Range header from stored blocks, or null unless all of them are there. */
+async function fromDisk(range) {
+  const [, start, end] = (/^bytes=(\d+)-(\d+)$/.exec(range) ?? []).map(Number);
+  if (start % CHUNK !== 0) return null;
+  const cache = await caches.open(DISK_CACHE);
+  const version = await cache.match(VERSION);
+  if (!version) return null;
+  const etag = version.headers.get("etag");
+  const size = Number(version.headers.get("x-size"));
+  const last = Math.min(end, size - 1);
+  if (!(last >= start)) return null;
+  const count = Math.floor(last / CHUNK) - start / CHUNK + 1;
+  const hits = await Promise.all(Array.from({ length: count }, (_, i) => cache.match(chunkKey(etag, start / CHUNK + i))));
+  if (!hits.every(Boolean)) return null;
+  const body = new Blob(await Promise.all(hits.map((hit) => hit.blob()))).slice(0, last - start + 1);
+  if (body.size !== last - start + 1) return null;
+  const headers = { "Content-Range": `bytes ${start}-${last}/${size}`, "Content-Length": String(body.size), ETag: etag };
+  return new Response(body, { status: 206, headers });
+}
+
+/** Store a 206 response's whole blocks (and the image's shorter last one), if it is of the current image. */
+async function toDisk(res) {
+  const [, start, , size] = (/^bytes (\d+)-(\d+)\/(\d+)$/.exec(res.headers.get("content-range")) ?? []).map(Number);
+  const etag = res.headers.get("etag");
+  const cache = await caches.open(DISK_CACHE);
+  if (!etag || start % CHUNK !== 0 || (await cache.match(VERSION))?.headers.get("etag") !== etag) return;
+  const data = new Uint8Array(await res.arrayBuffer());
+  for (let at = 0; at < data.length; at += CHUNK) {
+    const part = data.slice(at, at + CHUNK);
+    // Cache.put refuses status 206: stored as 200.
+    if (part.length === CHUNK || start + at + part.length === size) {
+      await cache.put(chunkKey(etag, (start + at) / CHUNK), new Response(part));
+    }
+  }
+}
+
+async function fromDrupal(req, url) {
+  const res = isolated(await toDrupal(req, url));
+  // Drupal changes a stylesheet's or script's query when the file changes.
+  if (res.status === 200 && url.search && /\.(css|js)$/.test(url.pathname)) {
+    res.headers.set("Cache-Control", "max-age=31536000, immutable");
+  }
+  return res;
+}
+
+// Under COEP another origin's frame only loads as a credentialless one. Ours must not be: a credentialless frame
+// has its own storage, so this worker wouldn't get its requests.
+const credentiallessFrames = (html, origin) => html.replace(/<iframe\b(?:"[^"]*"|'[^']*'|[^"'>])*>/gi, (tag) => {
+  const src = /\ssrc\s*=\s*["']?(https?:\/\/[^"'\s>]*)/i.exec(tag)?.[1];
+  return src && !`${src}/`.startsWith(`${origin}/`) ? `${tag.slice(0, 7)} credentialless${tag.slice(7)}` : tag;
 });
 
 // The tab that owns the VM: remembered by id, else found by asking every top-level tab.
@@ -55,8 +149,15 @@ async function toDrupal(req, url) {
     path: url.pathname + url.search,
     headers: [...req.headers],
     body,
+    navigate: req.mode === "navigate",
   }, [port2]);
   const r = await reply;
   const noBody = req.method === "HEAD" || [101, 103, 204, 205, 304].includes(r.status);
-  return new Response(noBody ? null : r.body, { status: r.status, statusText: r.statusText, headers: r.headers });
+  const headers = new Headers(r.headers);
+  let content = noBody ? null : r.body;
+  if (content && /^text\/html/i.test(headers.get("content-type"))) {
+    content = credentiallessFrames(new TextDecoder().decode(content), url.origin);
+    headers.delete("content-length");
+  }
+  return new Response(content, { status: r.status, statusText: r.statusText, headers });
 }
