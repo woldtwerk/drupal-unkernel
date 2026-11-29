@@ -34,14 +34,17 @@ done
 # Also off: Klaro re-parsing the whole HTML of every response in PHP (~40% of a page), security
 # advisories (no network in the guest: /admin/config waited 5 s on the HTTP timeout), and CSS/JS
 # aggregation (PHP builds each aggregate on first use, ~1 s each, with every other request queued behind it)
-drush php:eval '\Drupal::configFactory()->getEditable("mailsystem.settings")
-  ->set("defaults.sender", "php_mail")->set("defaults.formatter", "php_mail")
-  ->clear("modules.symfony_mailer_lite")->save();
-  \Drupal::configFactory()->getEditable("klaro.settings")->set("auto_decorate_final_html", FALSE)->save();
+drush php:eval '\Drupal::configFactory()->getEditable("klaro.settings")->set("auto_decorate_final_html", FALSE)->save();
   \Drupal::configFactory()->getEditable("system.advisories")->set("enabled", FALSE)->save();
   \Drupal::configFactory()->getEditable("system.performance")
     ->set("css.preprocess", FALSE)->set("js.preprocess", FALSE)->save();'
 drush pm:uninstall -y $remove
+# What removing Easy Email and Scheduler leaves behind: a theme (the loop above only finds modules) and recipe config
+# no uninstall deletes. Not drush theme:uninstall: it dies at shutdown here, the service call doesn't.
+drush php:eval '\Drupal::service("theme_installer")->uninstall(["easy_email_theme"]);'
+drush config:delete -y editor.editor.easy_email
+drush config:delete -y filter.format.easy_email
+drush config:delete -y views.view.publishing_content display.block_scheduled
 # This repo's modules (drupal/web/modules/custom): /admin/config stops re-running every status check,
 # and responses carry the version the browser shell's page cache watches
 drush pm:install -y cached_requirements cache_version

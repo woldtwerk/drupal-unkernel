@@ -110,12 +110,12 @@ to the slower CALL VM.
   image styles and disabled `field_media_image` on the media image displays: media images won't render in those
   displays until breakpoints and responsive styles are recreated.
 - **Also removed:** Announcements, Automated Cron, Automatic Updates, Autosave Form, BigPipe, Dashboard,
-  Database Logging, Symfony Mailer Lite, Drupical, Navigation Extra Tools, Package Manager, Project Browser,
-  Redirect 404, Scheduler Content Moderation Integration, SEO Checklist (+ Checklist API), Trash, Update Status,
-  View Password. Core modules are only uninstalled; contrib packages are `composer remove`d. Mail System now uses
-  core's `php_mail` instead of `symfony_mailer_lite`. `php -S` holds the response open while Automated Cron runs
-  (a request every 3 h hung for a minute); nothing runs cron by itself now, so Scheduler only publishes when you
-  run it (`/admin/config/system/cron`).
+  Database Logging, Symfony Mailer Lite, Drupical, Easy Email (+ Overrides and its theme), Mail System, Navigation
+  Extra Tools, Package Manager, Project Browser, Redirect 404, Scheduler (+ Content Moderation Integration), SEO
+  Checklist (+ Checklist API), Trash, Update Status, View Password, and jQuery UI (+ Resizable), which only Easy
+  Email needed. Core modules are only uninstalled; contrib packages are `composer remove`d. Mail goes through core's
+  `php_mail`. `php -S` holds the response open while Automated Cron runs (a request every 3 h hung for a minute);
+  nothing runs cron by itself now (run it at `/admin/config/system/cron`).
 - **Turned off:** Klaro's processing of the final HTML (it re-parses every response in PHP, ~40% of a page),
   security advisories (no network in the guest: `/admin/config` waited 5 s on the HTTP timeout) and CSS/JS
   aggregation (PHP builds each aggregate on first use and, with one `php -S` worker, queues everything behind it:
