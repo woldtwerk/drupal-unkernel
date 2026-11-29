@@ -56,6 +56,10 @@ gh release create image-$(date +%F) web/drupal.ext4   # or: gh release upload <t
 ```
 
 Publishing a release (or pushing `main`) deploys the latest release's image (`.github/workflows/pages.yml`).
+The workflow names it after its content, `drupal-<sha256 prefix>.ext4` (listed in `_shell/image.json`), and `sw.js`
+reports that as its ETag: Pages' own ETags differ between its servers and change with every deploy, and a browser drops
+the visitor's saved changes when the tag does. A new image drops them, a deploy of the same image doesn't. A tab opened
+before a new image was deployed needs a reload.
 Range requests and the large file on Pages are untested. Local test of a subpath:
 `BASE_PATH=/drupal-unkernel pnpm build-image`, then `BASE=/drupal-unkernel pnpm serve` →
 http://127.0.0.1:8787/drupal-unkernel/ (the warmed caches hold URLs for the base path they were built with, so
@@ -136,7 +140,7 @@ to the slower CALL VM.
 - **Preloading (`web/prefetch.mjs`, needs 2+ CPUs):** after a page load the shell renders the admin menu's main pages,
   and any hovered link, into the page cache. It stops when you navigate, and after any change waits for the next page,
   so it can't use up a status message. A save can wait for the preloads already running.
-- **Disk cache:** `sw.js` keeps the image blocks read so far (Cache API, per image ETag), so later visits download
+- **Disk cache:** `sw.js` keeps the image blocks read so far (Cache API, per image), so later visits download
   little.
 - **Canvas editing:** Canvas sends a request per typing pause without waiting, each seconds long. The shell sends one
   at a time and drops those a newer one for the same component replaces, and writes typed text straight into the

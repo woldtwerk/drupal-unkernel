@@ -7,6 +7,8 @@ const BASE = new URL(self.registration.scope).pathname;
 const DISK_CACHE = `drupal-disk ${BASE}`;
 const CHUNK = 262144; // unkernel's chunk size: its requests start on a chunk boundary
 const IMAGE = new URL(BASE + "_shell/drupal.ext4", location.origin).href;
+// The image below BASE: drupal.ext4 on a local server, drupal-<hash of its content>.ext4 deployed (pages.yml).
+const IMAGE_PATH = /^_shell\/drupal(?:-([0-9a-f]+))?\.ext4$/;
 const VERSION = `${IMAGE}?version`; // the entry holding the ETag and size of the image the blocks are from
 const chunkKey = (etag, i) => `${IMAGE}?chunk=${i}&etag=${encodeURIComponent(etag)}`;
 self.addEventListener("install", () => self.skipWaiting());
@@ -15,8 +17,9 @@ self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener("fetch", (e) => {
   const req = e.request;
   const url = new URL(req.url);
-  if (url.origin === location.origin && url.pathname === BASE + "_shell/drupal.ext4" && req.method === "GET" && req.headers.has("range")) {
-    e.respondWith(readDisk(e, req));
+  const image = url.origin === location.origin && url.pathname.startsWith(BASE) && IMAGE_PATH.exec(url.pathname.slice(BASE.length));
+  if (image && req.method === "GET" && req.headers.has("range")) {
+    e.respondWith(readDisk(e, req, image[1]));
     return;
   }
   if (url.origin !== location.origin || url.pathname.startsWith(BASE + "_shell/") || url.pathname === BASE + "sw.js") return;
@@ -36,15 +39,26 @@ function isolated(res) {
 }
 
 // unkernel asks the network first ("no-cache") and reads with "force-cache" after that. The cache never fails a read.
-async function readDisk(e, req) {
+async function readDisk(e, req, hash) {
+  const network = async () => {
+    // Not through the browser's HTTP cache: it asks for a range with If-Range and the ETag it stored, and a server with
+    // another one answers 200 with the whole image.
+    const res = await fetch(req, { cache: "no-store" });
+    if (!hash || res.status !== 206) return res;
+    // The content's hash is the tag. Pages' own differs between its servers and changes with every deploy, and unkernel
+    // refuses reads, and drops the saved changes, when the tag differs.
+    const headers = new Headers(res.headers);
+    headers.set("ETag", `"sha256-${hash}"`);
+    return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+  };
   if (req.cache !== "force-cache") {
-    const res = await fetch(req);
+    const res = await network();
     if (res.ok) await diskVersion(res.headers).catch(() => {});
     return res;
   }
   const hit = await fromDisk(req.headers.get("range")).catch(() => null);
   if (hit) return hit;
-  const res = await fetch(req);
+  const res = await network();
   if (res.status === 206) e.waitUntil(toDisk(res.clone()).catch(() => {}));
   return res;
 }

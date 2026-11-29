@@ -11,7 +11,6 @@ import { createProxy } from "./proxy.mjs";
 const START = location.pathname + location.search + location.hash;
 // "" at a domain root, "/<repo>" on GitHub Pages project sites.
 const BASE = new URL("..", import.meta.url).pathname.replace(/\/$/, "");
-const IMAGE = new URL("drupal.ext4", import.meta.url).href;
 const DISK_NAME = "drupal-poc";
 const JAR_KEY = "drupal-poc-cookies";
 // Static assets Drupal serves are cached here and answered by sw.js without the guest.
@@ -80,11 +79,11 @@ function storeCookie(setCookie) {
   saveJar();
 }
 
-async function openAssetCache() {
+async function openAssetCache(image) {
   try {
     // One byte rather than HEAD: HEAD asks for the gzip variant, which Pages' CDN builds from the whole image
     // (10–20 s, and the disk's first read of the same URL waits behind it).
-    const head = await fetch(IMAGE, { headers: { range: "bytes=0-0" }, cache: "no-store" });
+    const head = await fetch(image, { headers: { range: "bytes=0-0" }, cache: "no-store" });
     const name = ASSET_CACHE_PREFIX + (head.headers.get("etag") ?? "").replace(/\W/g, "");
     for (const key of await caches.keys()) if (key.startsWith(ASSET_CACHE_PREFIX) && key !== name) await caches.delete(key);
     return await caches.open(name);
@@ -253,24 +252,46 @@ async function reloadIsolated() {
   await new Promise(() => {});
 }
 
+// Deployed, the image is named after its content and image.json says which it is (pages.yml); a local server has the
+// plain file. Never from a cache, the CDN's included (hence the query): an earlier name is a file that is gone.
+async function findImage() {
+  const res = await fetch(new URL(`image.json?${Date.now()}`, import.meta.url), { cache: "no-store" });
+  if (!res.ok && res.status !== 404) throw new Error(`image.json: HTTP ${res.status}`);
+  return new URL(res.ok ? (await res.json()).image : "drupal.ext4", import.meta.url).href;
+}
+
+// Only the current sw.js tags the image by its name: one of an earlier deploy hands over before the disk is opened, or
+// the next visit would see another tag and drop the saved changes.
+async function latestWorker(registration) {
+  await registration.update().catch(() => {});
+  const next = registration.installing ?? registration.waiting ?? registration.active;
+  const { controller } = navigator.serviceWorker;
+  if (!controller || controller === next) return; // no controller: reloadIsolated waits for one
+  await new Promise((ok) => {
+    navigator.serviceWorker.addEventListener("controllerchange", ok, { once: true });
+    setTimeout(ok, 5000);
+  });
+}
+
 async function boot() {
   const support = await checkSupport();
   if (!support.ok) throw new Error(`This browser can't run unkernel:\n${support.problems.join("\n")}`);
 
   step(2, "Registering service worker…");
-  await navigator.serviceWorker.register(BASE + "/sw.js", { scope: BASE + "/" });
+  const registration = await navigator.serviceWorker.register(BASE + "/sw.js", { scope: BASE + "/" });
   await navigator.serviceWorker.ready;
+  const [image] = await Promise.all([findImage(), latestWorker(registration)]);
   await reloadIsolated();
 
   const t0 = performance.now();
-  assetCache = openAssetCache();
+  assetCache = openAssetCache(image);
   step(10, "Loading Linux…");
   // In a Web Worker: on this thread the CPU emulation would compete with the site's rendering
   // and with answering the service worker. The overlay is the same IndexedDB store as before.
   vm = await createKernel({
     worker: true,
     cpus,
-    disks: [{ kind: "http", url: IMAGE, persist: DISK_NAME }],
+    disks: [{ kind: "http", url: image, persist: DISK_NAME }],
     memoryMiB: 1024,
     memoryFallbackMiB: [768, 512],
     onProgress: (p) => {

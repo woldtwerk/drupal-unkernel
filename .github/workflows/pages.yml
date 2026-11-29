@@ -39,6 +39,10 @@ jobs:
           cp web/index.html _site/index.html
           cp web/index.html _site/404.html
           touch _site/.nojekyll
+          # Named after its content: sw.js tags it with that, so only a new image drops visitors' saved changes.
+          hash=$(sha256sum _site/_shell/drupal.ext4 | cut -c1-16)
+          mv _site/_shell/drupal.ext4 "_site/_shell/drupal-$hash.ext4"
+          echo "{\"image\":\"drupal-$hash.ext4\"}" > _site/_shell/image.json
           sed -i "s#\"/_shell/#\"${BASE_PATH}/_shell/#g" _site/index.html _site/404.html _site/_shell/index.html
       - uses: actions/upload-pages-artifact@v3
         with:
