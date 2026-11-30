@@ -81,10 +81,45 @@ merge) drops all of it.** Keeping content exports outside the disk does not cove
 - The password chosen in the installer doesn't survive a rebuild (users are exported without it), and the site e-mail
   address is part of config: replace it before committing to a public repository.
 
-### Open: should the browser run the install at all?
+### Ready-installed sites instead of installing in the browser (tested 2026-11-30, preliminary, still running)
 
-Alternative, not tested: CI installs each template natively and ships the result; the installer's screens stay, and its
-apply step copies the finished database and files instead of installing.
+Idea: CI installs Starter and Mercury Demo natively and ships both; the visitor's choice switches to one and applies
+their site name and account. Tested in the guest under Node (not in a browser, expect slower there), 4 CPUs, with Drush
+in the test image, which ships PHP's opcache file cache for the code (no Drupal caches; its download cost is not
+measured). The installer screens handing over to the switch are not built or tested.
+
+| Mercury Demo, 3 runs each | English | German added afterwards |
+| --- | --- | --- |
+| Switch to the site (symlink) | under 10 ms | under 10 ms |
+| Apply name, account, new keys, flush caches | 26–27 s | 26–27 s |
+| Add German: 31 projects, 14,319 strings, files shipped in the image | – | 205–210 s |
+| Choice → first front page | **36–38 s** | **245–249 s** |
+| Log in; first `/admin/content` | 7 s; 4 s | 8.5 s; 4.2 s |
+
+The German step: install language and locale 57–59 s, import 54–56 s, translate config 76–79 s, flush caches 16–17 s.
+Downloading the `.po` files (2.3 MB on disk) is not included. For comparison, the full browser install took 436 s
+(English). Not measured yet: Starter timings, German with core translations only.
+
+Checks, both templates:
+
+- The new account logs in, by name and by e-mail address; the prebuilt ones are rejected.
+- Private key, cron key, hash salt and site UUID are new and differ between runs.
+- No placeholder value left in the database or public files, also after browsing. No 5xx responses or server errors.
+- Some admin pages (3 on Mercury, 2 on Starter) log a PHP deprecation from `ContentEntityBase::hasTranslation()`; not
+  known whether a normal install does too.
+- Mercury, applied inputs against a fresh install with the same inputs: no config differences apart from random UUIDs.
+- Mercury, Drush prebuild against the web installer: the installer also enables `config_language_lock`, the prebuild has
+  one extra config (`recipe_locale.shipped.core-administrator_role`); otherwise inputs and random UUIDs.
+
+**Adding German afterwards is not the same as installing in German:** content stays marked English (installer: German),
+English remains as a second language under `/en`, config langcodes are mixed (294 German, 131 English), and
+`config_language_lock` with its 68 strings is missing.
+
+Sizes: the two ready sites are about 23 MiB together (databases 5.2 and 4.5 MB, Mercury's files 13.7 MB); code, PHP,
+sites and translations take 299 MiB before the opcache.
+
+Open: shipping selected languages ready-installed too would avoid the German wait (not tested; all of about 107
+languages would likely not fit in 1 GB).
 
 ### Already missing in today's site
 
@@ -111,7 +146,7 @@ possibly prebuilt.
 
 - Byte brings search and a contact form; neither works for visitors of a static export.
 - Prebuild: three full images would exceed 1 GB. One image with the shared code and three ready sites (database and
-  files each) should fit (not measured). Untested: a copied site taking a new name, account and salt without installing.
+  files each) should fit. Tested for Starter and Mercury Demo, see above.
 - Languages: `ftp.drupal.org` allows browser requests (CORS `*`), so a network route could serve translations; Drupal's
   server pattern is an `https` constant and routes carry plain HTTP, so it needs overriding. About 107 languages, core
   file up to 2.3 MB each. Import time in the guest not measured; a prebuilt site would still import it in the browser.
@@ -267,7 +302,7 @@ Pages:    static site and files at the root, drupal-<hash>.ext4
 The order of these steps predates the template goal and changes once the installer is measured.
 
 0. Done (991d908, 2026-11-29): hash-named image deployed, so content deploys keep saved disks.
-1. Preview module (built, not committed). Browser guest: 51 previews in 1.4 s, then 0.6 s (was 92 s). → Preview in
+1. Done (fa8ce23, 2026-11-29): preview module. Browser guest: 51 previews in 1.4 s, then 0.6 s (was 92 s). → Preview in
    under 2 s; derivative files unchanged.
 2. WebP styles, `config/` and `content/` in git. → A fresh install from git matches today's site.
 3. Image from git, with history replayed, without derivatives and content caches. → A page edited in three commits has
