@@ -15,4 +15,5 @@ extra-env:
   SPC_CMD_VAR_PHP_MAKE_EXTRA_CFLAGS: "-fno-stack-protector -fno-ident -fPIE -fvisibility=hidden -fPIC -O3 -pipe -fno-plt -fno-semantic-interposition -fomit-frame-pointer -ffunction-sections -fdata-sections -mcpu=generic+lse+crc -mno-outline-atomics -Wno-unused-command-line-argument"
   # configure can't run its test program when cross-compiling, so it falls back to the slow CALL VM:
   # force the tail-call VM (clang has preserve_none and musttail on aarch64)
-  SPC_CMD_PREFIX_PHP_CONFIGURE: "./configure --prefix= --with-valgrind=no --disable-shared --enable-static --disable-all --disable-phpdbg --enable-rtld-now --enable-re2c-cgoto --disable-rpath --with-pic php_cv_preserve_none=yes"
+  # PHP_UNAME, PKG_CONFIG: the binary is published, and records the build machine's hostname and pkg-config's path
+  SPC_CMD_PREFIX_PHP_CONFIGURE: "./configure --prefix= --with-valgrind=no --disable-shared --enable-static --disable-all --disable-phpdbg --enable-rtld-now --enable-re2c-cgoto --disable-rpath --with-pic php_cv_preserve_none=yes PHP_UNAME=Linux PKG_CONFIG=pkg-config"
