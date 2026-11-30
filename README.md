@@ -54,9 +54,11 @@ Changes (content, config, logins) persist across reloads in IndexedDB.
 
 ## Sign in with GitHub, GitLab or Gitea/Forgejo
 
-Off unless `web/git.json` exists. Modelled on [Sveltia CMS](https://github.com/sveltia/sveltia-cms), with its option
-names: the shell asks the git host who you are and what you may do in `repo`, then logs Drupal in as `login@host` with
-the matching role. The guest has no network, so the git token never enters it. One of:
+On for the GitHub Pages deploy: without a committed `web/git.json` the workflow writes one naming its own repository,
+for sign-in with a token. Locally it is off unless `web/git.json` exists. Modelled on
+[Sveltia CMS](https://github.com/sveltia/sveltia-cms), with its option names: the shell asks the git host who you are
+and what you may do in `repo`, then logs Drupal in as `login@host` with the matching role. The guest has no network, so
+the git token never enters it. One of:
 
 ```json
 { "backend": { "name": "github", "repo": "owner/repo", "base_url": "https://sveltia-cms-auth.example.workers.dev" } }
@@ -65,8 +67,8 @@ the matching role. The guest has no network, so the git token never enters it. O
 ```
 
 `base_url` is the authenticator Worker for GitHub (optional), the instance for GitLab (default `https://gitlab.com`)
-and for Gitea/Forgejo (required). The GitHub Pages deploy publishes `web/`, so commit `web/git.json` (it holds no
-secrets).
+and for Gitea/Forgejo (required). For a popup, another git host or another repository on the deployed site, commit
+`web/git.json` (it holds no secrets): it replaces the generated one.
 
 | Access to the repository | Drupal role |
 | --- | --- |

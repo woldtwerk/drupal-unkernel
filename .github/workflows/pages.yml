@@ -78,6 +78,9 @@ jobs:
           hash=$(sha256sum _site/_shell/drupal.ext4 | cut -c1-16)
           mv _site/_shell/drupal.ext4 "_site/_shell/drupal-$hash.ext4"
           echo "{\"image\":\"drupal-$hash.ext4\",\"inputs\":\"$INPUTS\"}" > _site/_shell/image.json
+          # Sign-in against this repository, unless a committed web/git.json says otherwise
+          [ -f _site/_shell/git.json ] || jq -n --arg repo "$GITHUB_REPOSITORY" \
+            '{backend: {name: "github", repo: $repo}}' > _site/_shell/git.json
           sed -i "s#\"/_shell/#\"${BASE_PATH}/_shell/#g" _site/index.html _site/404.html _site/_shell/index.html
       - uses: actions/upload-pages-artifact@v3
         with:
