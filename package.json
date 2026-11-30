@@ -2,11 +2,11 @@
   "name": "drupal-wasm",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@12.18.0",
+  "packageManager": "pnpm@12.23.0",
   "devEngines": {
     "runtime": {
       "name": "node",
-      "version": "^24.0.0",
+      "version": "^26.13.1",
       "onFail": "download"
     }
   },
@@ -20,6 +20,6 @@
     "drush": "node drush.mjs"
   },
   "dependencies": {
-    "unkernel": "0.2.0-261126-fd204d3"
+    "unkernel": "0.2.0-261128-df6d726"
   }
 }

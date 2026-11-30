@@ -20,7 +20,7 @@ tab: any URL, e.g. /node/1 (shell page, files in /_shell/)       service worker 
 ```
 
 ```sh
-pnpm install           # also fetches Node 24 for the scripts (devEngines.runtime)
+pnpm install           # also fetches Node 26 for the scripts (devEngines.runtime)
 ./fetch-php.sh         # once: download the guest's PHP into php-aarch64/ (or build it, see Rebuild PHP)
 pnpm install-site      # once: native install from drupal/config + drupal/content into db/drupal.sqlite
 pnpm build-image       # pack PHP + Drupal + DB into web/drupal.ext4 (sparse), warm its caches in the guest
