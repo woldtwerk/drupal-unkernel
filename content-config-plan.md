@@ -304,7 +304,14 @@ The order of these steps predates the template goal and changes once the install
 0. Done (991d908, 2026-11-29): hash-named image deployed, so content deploys keep saved disks.
 1. Done (fa8ce23, 2026-11-29): preview module. Browser guest: 51 previews in 1.4 s, then 0.6 s (was 92 s). → Preview in
    under 2 s; derivative files unchanged.
-2. WebP styles, `config/` and `content/` in git. → A fresh install from git matches today's site.
+2. Done (a8fd77c, 2026-11-30): WebP styles, `drupal/config/` and `drupal/content/` in git, `install-site.sh` and
+   `export-site.sh`. Exporting right after an install changes nothing. Compared with the recipe install, components,
+   menus, aliases and media references match; only the generated video icon and its crop get new IDs. Where it differs
+   from this plan:
+   - No users are exported: all content belongs to user 1, which every install creates, and core references users 0
+     and 1 by ID. The export warns about further users. Needed once git sign-in accounts author content (step 6).
+   - Content roots are pages, nodes, menu links, files and crops. Files include two that only config refers to.
+   - Import runs files, then crops, then the rest, inside one explicit transaction (the `TypeError` above).
 3. Image from git, with history replayed, without derivatives and content caches. → A page edited in three commits has
    three revisions; cache tables empty; build and page times measured.
 4. CI: derivatives and static export at the root; shell under `_shell/`. → Public pages load without Drupal,
