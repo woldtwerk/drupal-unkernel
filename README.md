@@ -21,6 +21,7 @@ tab: any URL, e.g. /node/1 (shell page, files in /_shell/)       service worker 
 
 ```sh
 pnpm install           # also fetches Node 24 for the scripts (devEngines.runtime)
+./fetch-php.sh         # once: download the guest's PHP into php-aarch64/ (or build it, see Rebuild PHP)
 pnpm install-site      # once: native install from drupal/config + drupal/content into db/drupal.sqlite
 pnpm build-image       # pack PHP + Drupal + DB into web/drupal.ext4 (sparse), warm its caches in the guest
 pnpm serve             # http://127.0.0.1:8787/  (Chromium 137+ / JSPI)
@@ -102,21 +103,19 @@ Caveats:
 
 ## GitHub Pages
 
-Works on a project site (`https://<user>.github.io/<repo>/`) or a domain root. The workflow's `BASE_PATH` defaults to
-`/<repo>`: set it to `""` for a user site or custom domain. Settings → Pages → Source: GitHub Actions.
-`web/drupal.ext4` (~700 MB, sparse) is over git's limit and built from gitignored inputs, so build it locally and upload it as a
-release asset. Warm it for the deploy host (Drupal's page cache is keyed by host):
+`.github/workflows/pages.yml` builds the image and deploys it on every push to `main`. In a new repository, set
+Settings → Pages → Source: GitHub Actions, then run the workflow (the run of the first push fails without it). It takes
+the subpath and host from the Pages settings, so project sites, user sites and custom domains need no changes; it
+downloads PHP from a release of `woldtwerk/drupal-unkernel`, also in repositories made from it (`fetch-php.sh`), and
+runs `install-site` and `build-image`.
 
-```sh
-BASE_PATH=/drupal-unkernel WARM_HOST=woldtwerk.github.io pnpm build-image   # after install-site; both variables optional
-gh release create image-$(date +%F) web/drupal.ext4   # or: gh release upload <tag> web/drupal.ext4 --clobber
-```
-
-Publishing a release (or pushing `main`) deploys the latest release's image (`.github/workflows/pages.yml`).
-The workflow names it after its content, `drupal-<sha256 prefix>.ext4` (listed in `_shell/image.json`), and `sw.js`
+It names the image after its content, `drupal-<sha256 prefix>.ext4` (listed in `_shell/image.json`), and `sw.js`
 reports that as its ETag: Pages' own ETags differ between its servers and change with every deploy, and a browser drops
-the visitor's saved changes when the tag does. A new image drops them, a deploy of the same image doesn't. A tab opened
-before a new image was deployed needs a reload.
+the visitor's saved changes when the tag does. A new image drops them, a deploy of the same image doesn't, and two
+builds never produce the same one. `image.json` therefore also records a hash of what the image was built from
+(`drupal/`, the build scripts, the PHP release, unkernel, the host and subpath): while that is unchanged, the workflow
+downloads the deployed image instead of building. A tab opened before a new image was deployed needs a reload.
+Other branches can run the workflow by hand: it builds, but only `main` deploys.
 Range requests and the large file on Pages are untested. Local test of a subpath:
 `BASE_PATH=/drupal-unkernel pnpm build-image`, then `BASE=/drupal-unkernel pnpm serve` →
 http://127.0.0.1:8787/drupal-unkernel/ (the warmed caches hold URLs for the base path they were built with, so
@@ -130,7 +129,7 @@ Drupal's `.ht.router.php`, which forces base path `/`.
 pnpm start             # serve db/drupal.sqlite at http://127.0.0.1:8888/ (Ctrl-C saves the DB)
 ```
 
-Mounts `php-aarch64/` and `drupal/` over 9p. Needs Node 24+ (JSPI): `pnpm install` provides it via `devEngines.runtime`, whatever the system Node.
+Mounts `php-aarch64/` (`./fetch-php.sh`) and `drupal/` over 9p. Needs Node 24+ (JSPI): `pnpm install` provides it via `devEngines.runtime`, whatever the system Node.
 
 To enable a module (or a theme, with `theme:install`) whose code is in `drupal/`, stop `pnpm start` first: on Ctrl-C it
 saves its own copy of the DB over `db/drupal.sqlite`, and while it runs an export misses its changes.
@@ -143,7 +142,8 @@ pnpm build-image                   # browsers drop their old overlay when the im
 
 ## Rebuild PHP
 
-`pnpm build-php` runs these steps (needed once before `build-image`, or after changing `craft.yml`):
+`build-image` and `pnpm start` need `php-aarch64/php`: `./fetch-php.sh` downloads the released binary. To build it
+instead, or after changing `craft.yml`, `pnpm build-php` runs these steps:
 
 ```sh
 git clone https://github.com/crazywhalecc/static-php-cli.git vendor-src/static-php-cli

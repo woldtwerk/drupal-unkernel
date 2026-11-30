@@ -2,35 +2,70 @@ name: pages
 on:
   push:
     branches: [main]
-  release:
-    types: [published]
   workflow_dispatch:
 permissions:
   contents: read
   pages: write
   id-token: write
-env:
-  # Subpath of the project site; set to "" for a user site or custom domain.
-  BASE_PATH: /${{ github.event.repository.name }}
 concurrency:
   group: pages
   cancel-in-progress: false
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      # The site's URL: Settings → Pages → Source must be GitHub Actions
+      - id: pages
+        uses: actions/configure-pages@v5
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Download the image from the latest release
-        run: gh release download --pattern drupal.ext4 --dir web
+      # A browser drops the visitor's saved changes when the image changes, and two builds never produce the same one:
+      # take the deployed image again unless what it is built from changed.
+      - name: Reuse the deployed image
+        id: image
         env:
-          GH_TOKEN: ${{ github.token }}
+          BASE_URL: ${{ steps.pages.outputs.base_url }}
+          # The warmed caches are keyed by the site's host and subpath
+          WARM_HOST: ${{ steps.pages.outputs.host }}
+          BASE_PATH: ${{ steps.pages.outputs.base_path }}
+        run: |
+          inputs=$({ git ls-files -s -- drupal .imageignore fetch-php.sh php-aarch64/php.ini install-site.sh \
+            import-content.php build-image.sh warm-image.mjs web/drupal-vm.mjs pnpm-lock.yaml .github/workflows/pages.yml
+            echo "$WARM_HOST $BASE_PATH"; } | sha256sum | cut -c1-16)
+          echo "inputs=$inputs" >> "$GITHUB_OUTPUT"
+          live=$(curl -fsSL "${BASE_URL%/}/_shell/image.json?run=$GITHUB_RUN_ID" || true)
+          if [ "$(jq -r .inputs <<<"$live" 2>/dev/null)" = "$inputs" ]; then
+            name=$(jq -r .image <<<"$live")
+            curl -fsSL --retry 3 -o web/drupal.ext4 "${BASE_URL%/}/_shell/$name"
+            [ "drupal-$(sha256sum web/drupal.ext4 | cut -c1-16).ext4" = "$name" ]
+            echo "reused=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: shivammathur/setup-php@v2
+        if: steps.image.outputs.reused != 'true'
+        with:
+          php-version: "8.5"
+          extensions: gd, pdo_sqlite
+          coverage: none
+      - name: Build the image
+        if: steps.image.outputs.reused != 'true'
+        env:
+          WARM_HOST: ${{ steps.pages.outputs.host }}
+          BASE_PATH: ${{ steps.pages.outputs.base_path }}
+        run: |
+          php -r 'exit(empty(gd_info()["WebP Support"]) ? 1 : 0);' || { echo "PHP's GD has no WebP" >&2; exit 1; }
+          ./fetch-php.sh
+          pnpm install-site
+          pnpm build-image
       - name: Assemble _site
+        env:
+          BASE_PATH: ${{ steps.pages.outputs.base_path }}
+          INPUTS: ${{ steps.image.outputs.inputs }}
         run: |
           mkdir -p _site/_shell
           find web -mindepth 1 -maxdepth 1 ! -name sw.js -exec cp -r {} _site/_shell/ \;
@@ -42,13 +77,14 @@ jobs:
           # Named after its content: sw.js tags it with that, so only a new image drops visitors' saved changes.
           hash=$(sha256sum _site/_shell/drupal.ext4 | cut -c1-16)
           mv _site/_shell/drupal.ext4 "_site/_shell/drupal-$hash.ext4"
-          echo "{\"image\":\"drupal-$hash.ext4\"}" > _site/_shell/image.json
+          echo "{\"image\":\"drupal-$hash.ext4\",\"inputs\":\"$INPUTS\"}" > _site/_shell/image.json
           sed -i "s#\"/_shell/#\"${BASE_PATH}/_shell/#g" _site/index.html _site/404.html _site/_shell/index.html
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
   deploy:
     needs: build
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
