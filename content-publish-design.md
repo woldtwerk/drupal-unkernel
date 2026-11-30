@@ -1,0 +1,178 @@
+# Design: content sync and saving to git (step 4)
+
+State: **agreed 2026-11-30**, not implemented except order step 0. Builds on `content-config-plan.md`; differences are
+listed at the end.
+
+Goal: an editor signs in on the live site, changes content, and the change lands in the repository. Visitors get it.
+
+Two parts, each useful and testable alone:
+
+| Part | What | Visitors get a change after | Saved browser changes dropped |
+| --- | --- | --- | --- |
+| **4a: Save to git** | Browser → git | A full build, about 4 min (as today) | On every content save |
+| **4b: Sync** | git → browser, without a new image | A deploy without a build, about 1–2 min | Only by code or config changes |
+
+## Measured (2026-11-30, guest under Node, 1 CPU)
+
+On a copy of a local step-2 image (the earlier PHP build), with today's content of 56 files.
+
+| Test | Result |
+| --- | --- |
+| Export all content in the guest | **Byte-identical** to `drupal/content` (56 of 56) |
+| Time for that | 22–58 s, mostly the 7 Canvas pages |
+| Change one node's title | That node changes, **and a redirect appears** |
+| That redirect's export | Points to the node by UUID, so it can move between installs (import not run) |
+| Alternative to tracking changes: hash every entity | 4–10 s, stable across reboots. Grows with the content |
+
+Consequences: the guest's export can be committed as it is; exporting everything on each save is too slow.
+
+**Gap in step 2:** `export-content.php` starts from pages, nodes, menu links, files and crops, and follows what they
+reference. Redirects, and media or terms that nothing uses, are lost, also by `pnpm export-site`. 4a fixes it.
+
+**Core limitation:** an export names each binary after the file's name, all in `content/file/`, and overwrites
+(from reading core's code, not run). Two uploads called `hero.jpg` in different months would share one binary, and
+one of them would show the wrong image after the next build. Today's 10 files have distinct names.
+
+## 4a: Save to git
+
+```
+shell                                guest (Drupal)                      git host
+ "Save to git" ──────────────────▶  export the changed entities
+               ◀──────────────────  files + the git SHA each was based on
+ dialog: list, commit message
+ ───────────────────────────────────────────────────────────────────▶    head and its content/ tree
+ conflict check ─ one commit ──────────────────────────────────────▶    branch moves
+ ────────────────────────────────▶  note the new SHAs, clear the list     workflow builds and deploys
+```
+
+### Guest: module `git_content`
+
+- **Tracks** inserts, updates and deletes: type and UUID (a deleted file also its binary's name) in the key-value
+  store. Saving content in Drupal stays as fast as now. `install-site.sh` empties the list after its import.
+- **Exports** the listed entities and what they reference, when asked. One class, used by the shell (a PHP script run
+  like `loginAs()`) and by `export-content.php` (everything).
+- **Types, an allowlist:** `canvas_page`, `node`, `media`, `file`, `crop`, `menu_link_content`, `taxonomy_term`,
+  `redirect`, and the accounts these refer to. Generated media icons stay out.
+- **Authors** (decided 2026-11-30: user names may be in git): an account is exported with its name and status only,
+  no password, e-mail address, roles or login times. User 1 stays referenced by ID, as today. Sign-in finds an
+  imported account again by its UUID, derived from the git account, and sets its role.
+- **Unique file names:** an upload whose name another file has gets a suffix (core's upload sanitize event). The
+  export refuses files that still share one, and a deletion never removes a binary another file uses.
+- **Baseline:** `build-image.sh` writes the git blob SHA of every file in `drupal/content` into the image. A file
+  whose export has that SHA hasn't changed and is left out. After a save the guest records the new SHAs. All of this
+  lives on the guest disk, so a new image resets it together with the content.
+  The build fails if the finished image still has tracked changes: every visitor would see them as unsaved.
+
+### Shell: `web/git-content.mjs` and a button
+
+- **Save to git**, shown when signed in with git. Not "Publish": Canvas has its own Publish, which saves a page in
+  Drupal and comes first.
+- Dialog: new, changed and deleted items by title, drafts marked, a commit message.
+- Commits to `backend.branch` from `git.json`, default: the repository's default branch.
+- GitHub: Git Data API (blobs, tree on top of head, commit, move the ref without force). If the branch moved, check
+  again once. A protected branch refuses the commit: the dialog shows the host's message.
+
+### Conflicts
+
+| For each file, compared with the branch head | Result |
+| --- | --- |
+| Head has the SHA the change was based on | Saved |
+| Head already has the new content | Nothing to do |
+| Head has something else | Listed as a conflict, nothing is committed |
+
+A conflict ends the save: the new image brings git's version, and the editor redoes the change. Saving only part of a
+set could commit a page without the media it uses.
+
+### Safety
+
+- The shell commits only `drupal/content/<allowed type>/<file name>`, whatever the guest returns. Workflows and code
+  can't be written from the browser.
+- A public repository makes **drafts, unpublished content and authors' user names public**. The dialog says so when
+  it saves a draft.
+- Uploads are committed as they are. GitHub refuses files over 100 MB.
+- A commit that doesn't import fails the workflow, and the live site stays as it was.
+- Unchanged: scripts Drupal serves can read the token (same origin). The repository permissions are the protection.
+
+### Not saved
+
+- **Configuration** changed in the browser: content types, views, site name, and Canvas global regions, code
+  components and brand kit. Change it locally and run `pnpm export-site`.
+- **Canvas auto-saves** not yet published in Canvas.
+- **Pending drafts** of content that is already published: only the live revision is exported.
+- Edits not saved to git are lost when a new image arrives, including one caused by another editor's save (4a).
+
+### Sign-in setup
+
+The workflow writes `_shell/git.json` for its own repository when `web/git.json` isn't committed. A new repository then
+has sign-in with a pasted token and no setup. The popup still needs the Worker.
+
+## 4b: Sync without a new image
+
+Today the workflow deploys the shell, unkernel and the image, **not the content files**: `.imageignore` leaves
+`drupal/content` out of the image, which holds the content as database rows. 4b adds them to the site:
+
+1. **Workflow:** `drupal/content` no longer counts as an image input, so a content commit reuses the image. The assemble
+   step copies it to `_shell/content/` and writes `_shell/content.json`, path → git blob SHA:
+   `{"node/<uuid>.yml": "<sha>", "file/hero.jpg": "<sha>", …}`
+2. **Shell, after booting:** fetches `content.json` (never from a cache, like `image.json`) and compares it with the
+   guest's baseline.
+3. It downloads only the files that differ, as `_shell/content/<path>?<sha>` so the CDN can't answer with an older one,
+   checks each SHA, and hands them to the guest.
+4. **Guest:** imports them and records the new SHAs.
+
+No git host API and no token: anonymous visitors get changes too, on any static host. The files become readable at
+public URLs; the public image already holds the same content. GitHub documents a 1 GB limit for a Pages site, and the
+image takes about 720 MB of it: uploads have limited room, with or without 4b.
+
+| Since the baseline | Result |
+| --- | --- |
+| Changed in git only | Imported as a new revision |
+| Changed in the browser only | Kept, still waiting to be saved |
+| Changed in both | Git wins, on top; the browser's edit stays as the previous revision where revisions exist |
+| New / deleted in git | Created / deleted |
+
+- Creating uses core's importer. Updating needs its private `Importer::toEntity()`: one test covers it, as a core update
+  can break it. Deleting runs in an explicit transaction.
+- Each boot imports everything changed since the image was built. A manual "rebuild" input on the workflow resets that.
+- **Unknown, measure first:** import time and memory in the guest.
+
+## Verification
+
+| Part | Check |
+| --- | --- |
+| 4a | Unit tests of `git-content.mjs` against a mock host: conflict, moved branch, refused path, deletion |
+| 4a | In a built image: edit a node, upload media, delete a page → exactly those files; install from the result; export again → no difference |
+| 4a | Redirect, media and term round trip through `site:install` |
+| 4a | Two uploads with the same name: both images are right after a reinstall |
+| 4a | Headless browser with a mocked GitHub API: sign in, edit, save |
+| 4a | **You**, once on the live site: sign in with a real token and save. Sign-in has never run against real GitHub |
+| 4b | Image from commit A, content from commit B: every row of the table above; core's private method |
+
+## Order
+
+0. **Try the existing sign-in on the live site** with your own token, before building on it. The generated `git.json`
+   (see Sign-in setup) comes first and shows **Sign in** to every visitor.
+1. 4a guest: module, export, baseline, the export gap.
+2. 4a shell: GitHub commit and dialog.
+3. 4b, after 4a has been used on the live site.
+
+## Differences from `content-config-plan.md`
+
+| Plan | Here | Why |
+| --- | --- | --- |
+| Export on every save | Track on save, export when saving to git | A Canvas page takes seconds to export |
+| Users exported without password and e-mail | Name and status only; user 1 not exported | Sign-in sets roles; no clash with the installed admin |
+| Sync through the git host's API after sign-in | Content published beside the image | Works for every visitor, no rate limits |
+| Unsaved edits kept outside the disk | Not yet | After 4b only code and config deploys drop them |
+| Revision history from git log, local folder, static export | Later | Not needed to save and sync |
+| GitHub, GitLab, Gitea | GitHub first | The deploy workflow is GitHub's |
+
+## Decisions (2026-11-30)
+
+1. Two parts, 4a first and live before 4b.
+2. User names may be in git.
+3. 4b gets content from the deployed site, not from the git host's API.
+4. GitHub first, GitLab and Gitea later.
+5. Sign-in is on by default through the generated `git.json`.
+6. The button is **Save to git**, as Canvas has its own Publish.
+7. Sign-in goes live now, for order step 0.
