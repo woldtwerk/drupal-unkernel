@@ -1,0 +1,22 @@
+--- a/drupal_cms_installer.info.yml
++++ b/drupal_cms_installer.info.yml
+@@ -9,7 +9,7 @@
+   install:
+     theme: drupal_cms_installer_theme
+     # When done, redirect to the dashboard included with drupal_cms_admin_ui.
+-    finish_url: 'admin/dashboard/welcome'
++    finish_url: ''
+ 
+ # Let core uninstall this profile itself where supported (11.5+); older core
+ # ignores this key and the profile uninstalls itself as a fallback.
+--- a/src/Hook/FormHooks.php
++++ b/src/Hook/FormHooks.php
+@@ -75,6 +75,8 @@
+     // We always install Automatic Updates, so we no need to expose the update
+     // notification settings.
+     $form['update_notifications']['#access'] = FALSE;
++    // A field without access still submits its default, which would install Update Status.
++    $form['update_notifications']['enable_update_status_module']['#default_value'] = 0;
+   }
+ 
+   /**

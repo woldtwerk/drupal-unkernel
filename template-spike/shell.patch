@@ -1,0 +1,22 @@
+--- /tmp/claude-1000/-var-home-woldtwerk-Repositories-woldtwerk-drupal-wasm/73ca56c9-3076-48a5-84b6-df671b8bf4b2/scratchpad/installer-spike/webinst/web-head/proxy.mjs	2026-11-29 14:34:16.723504903 +0100
++++ /tmp/claude-1000/-var-home-woldtwerk-Repositories-woldtwerk-drupal-wasm/73ca56c9-3076-48a5-84b6-df671b8bf4b2/scratchpad/installer-spike/webinst/web/proxy.mjs	2026-11-29 14:43:25.083938396 +0100
+@@ -6,7 +6,7 @@
+ const CONTEXTUAL = /\/contextual\/render$/; // read-only in core
+ const COMPONENT_FORM = /\/canvas\/api\/v0\/form\/component-instance\//;
+ const LAYOUT = /\/canvas\/api\/v0\/layout(-content-template|-pattern)?\//;
+-const MUTATING = /\/(batch|cron|update\.php|user\/logout|user\/reset)(\/|$)/; // GETs that change state
++const MUTATING = /\/(batch|cron|update\.php|install\.php|user\/logout|user\/reset)(\/|$)/; // GETs that change state
+ const MAX_AGE = 30 * 60 * 1000; // Drupal forms keep server state that expires
+ const MAX_ENTRIES = 200;
+ const MAX_BODY = 2 * 1024 * 1024;
+--- /tmp/claude-1000/-var-home-woldtwerk-Repositories-woldtwerk-drupal-wasm/73ca56c9-3076-48a5-84b6-df671b8bf4b2/scratchpad/installer-spike/webinst/web-head/prefetch.mjs	2026-11-29 14:34:16.723481018 +0100
++++ /tmp/claude-1000/-var-home-woldtwerk-Repositories-woldtwerk-drupal-wasm/73ca56c9-3076-48a5-84b6-df671b8bf4b2/scratchpad/installer-spike/webinst/web/prefetch.mjs	2026-11-29 14:43:25.083984122 +0100
+@@ -4,7 +4,7 @@
+ const MENU = ["/admin/content", "/", "/admin/content/media", "/admin/appearance", "/admin/structure", "/admin/people",
+   "/admin/modules"];
+ // Never loaded unasked: these may change state, are costly or aren't pages.
+-const UNSAFE = /logout|user\/reset|batch|cron|update\.php|canvas|contextual|system\/files|sites\//i;
++const UNSAFE = /logout|user\/reset|batch|cron|update\.php|install\.php|canvas|contextual|system\/files|sites\//i;
+ const STATIC_ASSET = /\.(css|js|mjs|woff2?|ttf|otf|svg|png|jpe?g|gif|webp|avif|ico)$/i;
+ const DELAY = 200; // ms after a page load, before its menu links
+ 
