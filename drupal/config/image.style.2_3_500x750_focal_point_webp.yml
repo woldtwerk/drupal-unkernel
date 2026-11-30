@@ -1,0 +1,25 @@
+uuid: dc8bb521-b383-4703-b10a-f9a1407b24ef
+langcode: en
+status: true
+dependencies:
+  module:
+    - focal_point
+_core:
+  default_config_hash: y5_3XJSIW5QuBfFlwsVKBvMfQfr7yNyN7-G5Y0HLr_U
+name: 2_3_500x750_focal_point_webp
+label: '2:3 | 500x750 | Focal Point | WebP'
+effects:
+  4077b605-04d5-4ac2-b7ba-a91c58478506:
+    uuid: 4077b605-04d5-4ac2-b7ba-a91c58478506
+    id: focal_point_scale_and_crop
+    weight: 1
+    data:
+      width: 500
+      height: 750
+      crop_type: focal_point
+  3c21d2a6-1c82-40ea-ad35-6668b5c378ff:
+    uuid: 3c21d2a6-1c82-40ea-ad35-6668b5c378ff
+    id: image_convert
+    weight: 2
+    data:
+      extension: webp

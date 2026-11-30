@@ -1,0 +1,10 @@
+uuid: 21884b7b-8a7b-4a49-8d6c-48d95ee49a12
+langcode: en
+status: true
+dependencies: {  }
+_core:
+  default_config_hash: BCM-vV1zzRaLHN18dqAR_CuGOj8AFJvTx7BKl_8Gcxc
+id: tools
+label: Tools
+description: 'User tool links, often added by modules'
+locked: true

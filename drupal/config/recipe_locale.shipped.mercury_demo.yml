@@ -1,0 +1,448 @@
+recipe: 'Mercury Demo'
+config:
+  -
+    name: canvas.component.sdc.mercury.accordion-container
+    data:
+      label: 'Accordion container'
+      versioned_properties:
+        active:
+          fallback_metadata:
+            slot_definitions:
+              accordion_content:
+                title: 'Accordion content'
+                description: 'Only one of collapsible sections added can be open at a time.'
+  -
+    name: canvas.component.sdc.mercury.accordion
+    data:
+      versioned_properties:
+        active:
+          settings:
+            prop_field_definitions:
+              title:
+                default_value:
+                  -
+                    value: 'Section title'
+          fallback_metadata:
+            slot_definitions:
+              accordion_content:
+                title: 'Accordion content'
+                description: 'Content in this slot will be hidden when the accordion is collapsed.'
+        f7c9de71b7d861bb:
+          fallback_metadata:
+            slot_definitions:
+              accordion_content:
+                title: 'Accordion content'
+                description: 'Content in this slot will be hidden when the accordion is collapsed.'
+        9ef1c4769558babd:
+          fallback_metadata:
+            slot_definitions:
+              accordion_content:
+                title: 'Accordion content'
+                description: 'Content in this slot will be hidden when the accordion is collapsed.'
+      label: Accordion
+  -
+    name: canvas.component.sdc.mercury.anchor
+    data:
+      label: Anchor
+      versioned_properties:
+        active:
+          settings:
+            prop_field_definitions:
+              id:
+                default_value:
+                  -
+                    value: anchor-id
+  -
+    name: canvas.component.sdc.mercury.badge
+    data:
+      label: Badge
+      versioned_properties:
+        active:
+          settings:
+            prop_field_definitions:
+              label:
+                default_value:
+                  -
+                    value: 'Badge text'
+              icon:
+                default_value:
+                  -
+                    value: rocket
+  -
+    name: canvas.component.sdc.mercury.blockquote
+    data:
+      label: Blockquote
+      versioned_properties:
+        active:
+          settings:
+            prop_field_definitions:
+              text:
+                default_value:
+                  -
+                    value: '“To confine our attention to terrestrial matters would be to limit the human spirit.”'
+              cite_name:
+                default_value:
+                  -
+                    value: 'Isiah Julio'
+              cite_text:
+                default_value:
+                  -
+                    value: 'Engineer, Technical Services'
+  -
+    name: canvas.component.sdc.mercury.button
+    data:
+      label: Button
+      versioned_properties:
+        active:
+          settings:
+            prop_field_definitions:
+              label:
+                default_value:
+                  -
+                    value: 'Button label'
+  -
+    name: canvas.component.sdc.mercury.card-icon
+    data:
+      label: 'Icon card'
+      versioned_properties:
+        active:
+          settings:
+            prop_field_definitions:
+              icon:
+                default_value:
+                  -
+                    value: rocket
+              text:
+                default_value:
+                  -
+                    value: 'Your heading here'
+              description:
+                default_value:
+                  -
+                    value: '<p>This is placeholder text.</p>'
+  -
+    name: canvas.component.sdc.mercury.card-logo
+    data:
+      label: 'Logo card'
+  -
+    name: canvas.component.sdc.mercury.card-pricing
+    data:
+      label: 'Pricing card'
+      versioned_properties:
+        active:
+          settings:
+            prop_field_definitions:
+              heading_text:
+                default_value:
+                  -
+                    value: Premium
+              description:
+                default_value:
+                  -
+                    value: 'Curabitur nascetur non potenti pede luctus vivamus'
+              price:
+                default_value:
+                  -
+                    value: '159'
+              currency_code:
+                default_value:
+                  -
+                    value: USD
+              currency_symbol:
+                default_value:
+                  -
+                    value: $
+              text:
+                default_value:
+                  -
+                    value: '<ul> <li>Example item 1</li> <li>Example item 2</li> </ul>'
+              button_label:
+                default_value:
+                  -
+                    value: 'Choose this plan'
+  -
+    name: canvas.component.sdc.mercury.card-testimonial
+    data:
+      label: 'Testimonial card'
+      versioned_properties:
+        active:
+          settings:
+            prop_field_definitions:
+              text:
+                default_value:
+                  -
+                    value: 'My career’s guidance was crucial in helping me understand the tech industry landscape and ultimately secure my role.'
+              cite_name:
+                default_value:
+                  -
+                    value: 'Isiah Julio'
+              cite_text:
+                default_value:
+                  -
+                    value: 'Engineer, Technical Services'
+  -
+    name: canvas.component.sdc.mercury.card
+    data:
+      versioned_properties:
+        active:
+          settings:
+            prop_field_definitions:
+              heading_text:
+                default_value:
+                  -
+                    value: 'This is your card title'
+              text:
+                default_value:
+                  -
+                    value: 'Quaerat laborum rerum dolores dolores dolor qui.'
+      label: 'Image card'
+  -
+    name: canvas.component.sdc.mercury.cta
+    data:
+      versioned_properties:
+        active:
+          settings:
+            prop_field_definitions:
+              heading_text:
+                default_value:
+                  -
+                    value: 'Your heading goes here'
+              text:
+                default_value:
+                  -
+                    value: 'Lorem ipsum dolor sit amet.'
+          fallback_metadata:
+            slot_definitions:
+              actions:
+                title: Buttons
+        8a4b09426767fa38:
+          fallback_metadata:
+            slot_definitions:
+              actions:
+                title: Buttons
+        3e24fb49e950d1db:
+          fallback_metadata:
+            slot_definitions:
+              actions:
+                title: Buttons
+        2b510bc2d13c6354:
+          fallback_metadata:
+            slot_definitions:
+              actions:
+                title: Buttons
+      label: 'Hero CTA'
+  -
+    name: canvas.component.sdc.mercury.footer
+    data:
+      label: Footer
+      versioned_properties:
+        active:
+          fallback_metadata:
+            slot_definitions:
+              footer_first:
+                title: 'Branding & Social'
+              footer_last:
+                title: 'Call to action'
+              footer_utility_first:
+                title: 'Utility links'
+              footer_utility_last:
+                title: 'Copyright text'
+  -
+    name: canvas.component.sdc.mercury.grid
+    data:
+      label: Grid
+      versioned_properties:
+        active:
+          fallback_metadata:
+            slot_definitions:
+              main_slot:
+                title: Grid
+  -
+    name: canvas.component.sdc.mercury.group
+    data:
+      versioned_properties:
+        active:
+          fallback_metadata:
+            slot_definitions:
+              group_slot:
+                title: 'Group items'
+        5b8517841c0015ea:
+          fallback_metadata:
+            slot_definitions:
+              group_slot:
+                title: 'Group items'
+      label: Group
+  -
+    name: canvas.component.sdc.mercury.heading
+    data:
+      versioned_properties:
+        active:
+          settings:
+            prop_field_definitions:
+              heading_text:
+                default_value:
+                  -
+                    value: 'Your heading goes here'
+      label: Heading
+  -
+    name: canvas.component.sdc.mercury.hero-billboard
+    data:
+      label: 'Hero billboard'
+      versioned_properties:
+        active:
+          fallback_metadata:
+            slot_definitions:
+              hero_slot:
+                title: 'Hero content'
+        1a5aa5ee467ccdcd:
+          fallback_metadata:
+            slot_definitions:
+              hero_slot:
+                title: 'Hero content'
+  -
+    name: canvas.component.sdc.mercury.hero-blog
+    data:
+      versioned_properties:
+        active:
+          settings:
+            prop_field_definitions:
+              heading_text:
+                default_value:
+                  -
+                    value: 'Vivamus curae metus neque mollis orci ipsum sapien velit cursus'
+              author:
+                default_value:
+                  -
+                    value: 'John Smith'
+      label: 'Hero blog'
+  -
+    name: canvas.component.sdc.mercury.hero-side-by-side
+    data:
+      versioned_properties:
+        active:
+          fallback_metadata:
+            slot_definitions:
+              hero_slot:
+                title: Content
+        487264fe92bbf6f5:
+          fallback_metadata:
+            slot_definitions:
+              hero_slot:
+                title: Content
+        3bf338888fab2bd0:
+          fallback_metadata:
+            slot_definitions:
+              hero_slot:
+                title: Content
+        39c3518b4824ac2a:
+          fallback_metadata:
+            slot_definitions:
+              hero_slot:
+                title: Content
+        eeec0b5e05c3f216:
+          fallback_metadata:
+            slot_definitions:
+              hero_slot:
+                title: Content
+      label: 'Hero side-by-side'
+  -
+    name: canvas.component.sdc.mercury.icon
+    data:
+      label: Icon
+      versioned_properties:
+        active:
+          settings:
+            prop_field_definitions:
+              icon:
+                default_value:
+                  -
+                    value: rocket
+  -
+    name: canvas.component.sdc.mercury.image
+    data:
+      label: Image
+  -
+    name: canvas.component.sdc.mercury.navbar
+    data:
+      label: Navbar
+      versioned_properties:
+        active:
+          fallback_metadata:
+            slot_definitions:
+              logo:
+                title: 'Site logo'
+              navigation:
+                title: 'Navigation menu'
+              links:
+                title: CTAs
+  -
+    name: canvas.component.sdc.mercury.section
+    data:
+      label: Section
+      versioned_properties:
+        active:
+          fallback_metadata:
+            slot_definitions:
+              header_slot:
+                title: Header
+              main_slot:
+                title: Grid
+              footer_slot:
+                title: Footer
+        5ef4c2af9bd07348:
+          fallback_metadata:
+            slot_definitions:
+              header_slot:
+                title: Header
+              main_slot:
+                title: Grid
+              footer_slot:
+                title: Footer
+  -
+    name: canvas.component.sdc.mercury.text
+    data:
+      label: Text
+      versioned_properties:
+        active:
+          settings:
+            prop_field_definitions:
+              text:
+                default_value:
+                  -
+                    value: '<p>Lorem ipsum dolor sit amet, consectetur adipiscing elit. Tristique pretium pellentesque semper enim aliquam.</p>'
+  -
+    name: canvas.component.sdc.mercury.video
+    data:
+      label: Video
+  -
+    name: canvas.component.sdc.navigation.title
+    data:
+      label: Title
+      versioned_properties:
+        active:
+          fallback_metadata:
+            slot_definitions:
+              content:
+                title: Content
+                description: 'Content of title.'
+  -
+    name: canvas.pattern.mercurycomponents
+    data:
+      label: 'Mercury components'
+      component_tree:
+        '0:main_slot:0:63c48602-8bdd-4762-a629-254de5f274e2':
+          inputs:
+            icon: puzzle-piece
+            text: 'Base components'
+        '0:main_slot:1:eb28b88a-949c-4fe7-9eb0-4a0a0910c7ba':
+          inputs:
+            icon: cards
+            text: 'Card components'
+        '0:main_slot:2:b58a7e46-2323-4fb6-8534-ddcf98ac7876':
+          inputs:
+            icon: panorama
+            text: 'Hero components'
+        '0:main_slot:3:00d5adf2-a6cd-4771-8a6e-132df1db7145':
+          inputs:
+            icon: layout
+            text: 'Layout components'

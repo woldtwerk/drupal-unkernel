@@ -1,0 +1,21 @@
+uuid: a6b37af3-0fe2-45bf-9bc7-daf9b4ea16a8
+langcode: en
+status: true
+dependencies:
+  config:
+    - core.entity_view_mode.media.4_3_wide
+    - field.field.media.image.field_media_image
+    - media.type.image
+_core:
+  default_config_hash: tG0JL97FnSfxT5hzORIjmTcNVVJk0vzUJPEfQSmWYEc
+id: media.image.4_3_wide
+targetEntityType: media
+bundle: image
+mode: 4_3_wide
+content: {  }
+hidden:
+  created: true
+  field_media_image: true
+  name: true
+  thumbnail: true
+  uid: true

@@ -1,0 +1,30 @@
+_meta:
+  version: '1.0'
+  entity_type: crop
+  uuid: 547e2f30-f889-4539-a841-8e0ba66cc810
+  bundle: focal_point
+  default_langcode: en
+  depends:
+    094dbead-6908-4885-bc6b-f4554508b4c3: file
+default:
+  entity_id:
+    -
+      uuid: 094dbead-6908-4885-bc6b-f4554508b4c3
+  entity_type:
+    -
+      value: file
+  uri:
+    -
+      value: 'public://2026-04/Canvas-editor.png'
+  x:
+    -
+      value: 1509
+  'y':
+    -
+      value: 839
+  revision_uid:
+    -
+      target_id: 1
+  revision_translation_affected:
+    -
+      value: true

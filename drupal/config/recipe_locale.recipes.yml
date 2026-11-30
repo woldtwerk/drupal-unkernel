@@ -1,0 +1,31 @@
+_core:
+  default_config_hash: 2W033glcHluYLhGVciWJYSbzffzYPv3vlRaLuu2BpS8
+recipes:
+  easy_email_standard:
+    package: drupal/easy_email_standard
+    version: 1.0.3
+    label: 'Easy Email: Standard Mail'
+  easy_email_text_format:
+    package: drupal/easy_email_text_format
+    version: 1.1.0
+    label: 'Easy Email: Text Format'
+  easy_email_types_core:
+    package: drupal/easy_email_types_core
+    version: 1.0.4
+    label: 'Easy Email: Core Templates'
+  easy_email_types_default:
+    package: drupal/easy_email_types_default
+    version: 1.0.2
+    label: 'Easy Email: Default Template'
+  easy_email_express:
+    package: drupal/easy_email_express
+    version: 1.0.4
+    label: 'Easy Email: Express Mail'
+  drupal_cms_site_template_base:
+    package: drupal/drupal_cms_site_template_base
+    version: 2.2.10
+    label: 'Drupal CMS Basics'
+  mercury_demo:
+    package: drupal/mercury_demo
+    version: 1.1.1
+    label: 'Mercury Demo'

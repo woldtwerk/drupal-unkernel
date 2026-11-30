@@ -1,0 +1,21 @@
+uuid: c20be929-df9f-40bf-8c4a-65acd98de2f7
+langcode: en
+status: true
+dependencies:
+  config:
+    - core.entity_view_mode.media.hero_wide
+    - field.field.media.image.field_media_image
+    - media.type.image
+_core:
+  default_config_hash: 3qt9B0Nyn7xknzM4aq4nf-2xRKSbubkozEU8Cfl3Fgw
+id: media.image.hero_wide
+targetEntityType: media
+bundle: image
+mode: hero_wide
+content: {  }
+hidden:
+  created: true
+  field_media_image: true
+  name: true
+  thumbnail: true
+  uid: true

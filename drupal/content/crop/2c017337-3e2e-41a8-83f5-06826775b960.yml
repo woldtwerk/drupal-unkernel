@@ -1,0 +1,30 @@
+_meta:
+  version: '1.0'
+  entity_type: crop
+  uuid: 2c017337-3e2e-41a8-83f5-06826775b960
+  bundle: focal_point
+  default_langcode: en
+  depends:
+    3e7ce683-dacd-48f3-b151-fcb83086f5f4: file
+default:
+  entity_id:
+    -
+      uuid: 3e7ce683-dacd-48f3-b151-fcb83086f5f4
+  entity_type:
+    -
+      value: file
+  uri:
+    -
+      value: 'public://2026-04/tailwind.png'
+  x:
+    -
+      value: 715
+  'y':
+    -
+      value: 468
+  revision_uid:
+    -
+      target_id: 1
+  revision_translation_affected:
+    -
+      value: true

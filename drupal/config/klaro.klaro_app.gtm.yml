@@ -1,0 +1,32 @@
+uuid: 402aa5e4-3558-4e46-aa22-b5fff314b9ea
+langcode: en
+status: false
+dependencies: {  }
+_core:
+  default_config_hash: HpGtx8qvg1MU3pq0gIz7LvcXUtq2xQ3azKLR34J4OYo
+id: gtm
+label: 'Google Tag Manager (legacy)'
+description: 'Manages and deploys marketing tags.'
+default: false
+purposes:
+  - advertising
+cookies: {  }
+required: false
+opt_out: false
+only_once: false
+contextual_consent_only: null
+contextual_consent_text: null
+info_url: 'https://marketingplatform.google.com/intl/de/about/tag-manager/'
+privacy_policy_url: 'https://policies.google.com/privacy'
+javascripts:
+  - gtm.js
+  - gtag.js
+  - 'https://www.googletagmanager.com/ns.html'
+callback_code: ''
+on_init: ''
+on_accept: ''
+on_decline: ''
+wrapper_identifier: {  }
+attachments:
+  - gtm
+weight: 1

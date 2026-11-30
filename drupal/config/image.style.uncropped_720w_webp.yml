@@ -1,0 +1,23 @@
+uuid: 3716215f-adc9-4125-8716-64ccdeeec61a
+langcode: en
+status: true
+dependencies: {  }
+_core:
+  default_config_hash: 5EsJryXLHrfEa9oxkuj4x2oGehnf4KeWdJ3rd3LAgVY
+name: uncropped_720w_webp
+label: 'Uncropped | 720w | WebP'
+effects:
+  93295bf7-164c-4763-9ce5-014b4007155c:
+    uuid: 93295bf7-164c-4763-9ce5-014b4007155c
+    id: image_scale
+    weight: 1
+    data:
+      width: 720
+      height: null
+      upscale: false
+  dee0a5e4-6b81-4587-9c38-bc5ee7af35f0:
+    uuid: dee0a5e4-6b81-4587-9c38-bc5ee7af35f0
+    id: image_convert
+    weight: 2
+    data:
+      extension: webp

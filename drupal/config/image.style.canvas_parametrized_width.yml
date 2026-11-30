@@ -1,0 +1,18 @@
+uuid: d1392335-dc94-4f84-a295-bf8fbbb6c3f4
+langcode: en
+status: true
+dependencies:
+  enforced:
+    module:
+      - canvas
+_core:
+  default_config_hash: FUq1qmFpJoRCAHS5Tq-ynwV99-2hKOBbpODG3h8pzJY
+name: canvas_parametrized_width
+label: 'Drupal Canvas parametrized width'
+effects:
+  39c40fab-51ca-4f0d-bb84-28ab19624d60:
+    uuid: 39c40fab-51ca-4f0d-bb84-28ab19624d60
+    id: image_convert
+    weight: 1000
+    data:
+      extension: webp

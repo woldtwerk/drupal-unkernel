@@ -1,0 +1,21 @@
+uuid: 951891af-1029-4356-8f0e-e5a0aa9aad6d
+langcode: en
+status: true
+dependencies:
+  config:
+    - core.entity_view_mode.media.small
+    - field.field.media.image.field_media_image
+    - media.type.image
+_core:
+  default_config_hash: SuMh3S4s8TNmd7q0s-JxaGusaxHsxxLiHTeMb6MNXQc
+id: media.image.small
+targetEntityType: media
+bundle: image
+mode: small
+content: {  }
+hidden:
+  created: true
+  field_media_image: true
+  name: true
+  thumbnail: true
+  uid: true

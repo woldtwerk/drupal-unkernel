@@ -1,0 +1,26 @@
+uuid: 186f7546-2af2-409e-82e0-6793dc62a852
+langcode: en
+status: true
+dependencies:
+  enforced:
+    module:
+      - media_library
+_core:
+  default_config_hash: RLU5O05P9vuBxEQjSSs9xRH-Mu8KXEyzUHRIS2R4Lm0
+name: media_library
+label: 'Media Library thumbnail (220×220)'
+effects:
+  75b076a8-1234-4b42-85db-bf377c4d8d5f:
+    uuid: 75b076a8-1234-4b42-85db-bf377c4d8d5f
+    id: image_scale
+    weight: 0
+    data:
+      width: 220
+      height: 220
+      upscale: false
+  74e960a7-ffe7-4bbc-b52a-8ebedd72db88:
+    uuid: 74e960a7-ffe7-4bbc-b52a-8ebedd72db88
+    id: image_convert
+    weight: 2
+    data:
+      extension: webp

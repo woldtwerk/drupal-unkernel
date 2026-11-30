@@ -1,0 +1,8 @@
+uuid: 14ef999c-8776-4cdf-99ec-f620fec75c35
+langcode: en
+status: true
+dependencies: {  }
+name: 'Project Browser'
+configEntityTypeId: component
+weight: 0
+items: {  }

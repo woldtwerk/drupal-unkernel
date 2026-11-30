@@ -1,0 +1,8 @@
+uuid: 5b5b88c9-c596-499c-bccb-38e694522cc4
+langcode: en
+status: true
+dependencies: {  }
+name: Announcements
+configEntityTypeId: component
+weight: 0
+items: {  }

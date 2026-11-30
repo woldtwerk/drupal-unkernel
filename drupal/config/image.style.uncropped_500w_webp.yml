@@ -1,0 +1,23 @@
+uuid: d6c9fe78-fd29-4840-9dd8-7745b07e6366
+langcode: en
+status: true
+dependencies: {  }
+_core:
+  default_config_hash: AWnwii7d3fctdEz4WXijpttgYqNf2M6jWMbZ8aiUyhs
+name: uncropped_500w_webp
+label: 'Uncropped | 500w | WebP'
+effects:
+  e340ff9b-0c69-4b8e-a1c3-96585413dce3:
+    uuid: e340ff9b-0c69-4b8e-a1c3-96585413dce3
+    id: image_scale
+    weight: 1
+    data:
+      width: 500
+      height: null
+      upscale: false
+  f9c5214a-f52f-4d02-abe1-63e155d57ed5:
+    uuid: f9c5214a-f52f-4d02-abe1-63e155d57ed5
+    id: image_convert
+    weight: 2
+    data:
+      extension: webp

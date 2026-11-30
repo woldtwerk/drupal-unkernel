@@ -1,0 +1,13 @@
+uuid: 4a28cdc6-8d15-4d87-9517-f043ac60e5a3
+langcode: en
+status: true
+dependencies: {  }
+_core:
+  default_config_hash: Dd_UIheMYCyUSYpcYZ23-hLtWuOcpDJ7H42ddcw68sI
+name: 'Utility page'
+type: page
+description: "Use <em>utility page</em> for your static content, such as a 'Privacy policy' page."
+help: null
+new_revision: true
+preview_mode: 0
+display_submitted: false

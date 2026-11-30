@@ -1,0 +1,124 @@
+uuid: f2952b23-63fe-4277-bdf7-a798d60409c1
+langcode: en
+status: true
+dependencies:
+  config:
+    - canvas.component.block.system_branding_block
+    - canvas.component.block.system_menu_block.footer
+    - canvas.component.block.system_menu_block.main
+    - canvas.component.marker.page_content
+    - canvas.component.sdc.mercury.button
+    - canvas.component.sdc.mercury.footer
+    - canvas.component.sdc.mercury.navbar
+    - canvas.component.sdc.mercury.text
+    - canvas.component.theme_page_template.mercury
+    - filter.format.canvas_html_block
+  module:
+    - options
+    - text
+id: theme_mercury
+label: 'Mercury theme'
+description: null
+component_tree:
+  c7c0e636-1a3d-44d1-955a-602ca073e0a0:
+    uuid: c7c0e636-1a3d-44d1-955a-602ca073e0a0
+    component_id: theme_page_template.mercury
+    component_version: 15fe1e06320b1035
+    inputs: {  }
+  8e678b63-bb38-47ef-97ef-adc73fd2c3c5:
+    parent_uuid: c7c0e636-1a3d-44d1-955a-602ca073e0a0
+    slot: content
+    uuid: 8e678b63-bb38-47ef-97ef-adc73fd2c3c5
+    component_id: marker.page_content
+    component_version: 3b12c0b99a6caecc
+    inputs: {  }
+  bd25d2aa-d623-479e-86c7-89ecffdd3dfa:
+    parent_uuid: c7c0e636-1a3d-44d1-955a-602ca073e0a0
+    slot: footer
+    uuid: bd25d2aa-d623-479e-86c7-89ecffdd3dfa
+    component_id: sdc.mercury.footer
+    component_version: d696cea1796b650e
+    inputs:
+      align: true
+  07764b2c-2abb-4979-91d0-ce187e7ad767:
+    parent_uuid: bd25d2aa-d623-479e-86c7-89ecffdd3dfa
+    slot: footer_first
+    uuid: 07764b2c-2abb-4979-91d0-ce187e7ad767
+    component_id: block.system_branding_block
+    component_version: 7d528e00f56b3abf
+    inputs:
+      label: 'Site branding'
+      label_display: '0'
+      use_site_logo: true
+      use_site_name: false
+      use_site_slogan: false
+  c792f1a5-fd27-40de-8d91-12b2ced91e61:
+    parent_uuid: bd25d2aa-d623-479e-86c7-89ecffdd3dfa
+    slot: footer_utility_first
+    uuid: c792f1a5-fd27-40de-8d91-12b2ced91e61
+    component_id: block.system_menu_block.footer
+    component_version: 075503dbc228a45c
+    inputs:
+      label: Footer
+      label_display: '0'
+      level: 1
+      depth: null
+      expand_all_items: false
+  654cabce-0d4b-4f46-b380-cf7e2d989771:
+    parent_uuid: bd25d2aa-d623-479e-86c7-89ecffdd3dfa
+    slot: footer_utility_last
+    uuid: 654cabce-0d4b-4f46-b380-cf7e2d989771
+    component_id: sdc.mercury.text
+    component_version: 16c79c28a4108f9b
+    inputs:
+      text:
+        value: '<p><strong>©</strong> 2026 Drupal CMS</p>'
+        format: canvas_html_block
+      text_size: text-xs
+      text_color: default
+  3b448d2f-f191-44cb-8189-2362dbf3fe18:
+    parent_uuid: c7c0e636-1a3d-44d1-955a-602ca073e0a0
+    slot: header
+    uuid: 3b448d2f-f191-44cb-8189-2362dbf3fe18
+    component_id: sdc.mercury.navbar
+    component_version: 3149f199d66bbc29
+    inputs:
+      menu_align: center
+  852eede6-e6bc-4126-b1aa-fc611ca03b8d:
+    parent_uuid: 3b448d2f-f191-44cb-8189-2362dbf3fe18
+    slot: links
+    uuid: 852eede6-e6bc-4126-b1aa-fc611ca03b8d
+    component_id: sdc.mercury.button
+    component_version: 0ca665b3987e81dd
+    inputs:
+      variant: primary
+      label: 'Get started'
+      size: small
+      icon: arrow-right
+      mobile_width: false
+      icon_first: false
+      disabled: false
+  032b3150-7557-468a-ba40-d1c8fdc27f11:
+    parent_uuid: 3b448d2f-f191-44cb-8189-2362dbf3fe18
+    slot: logo
+    uuid: 032b3150-7557-468a-ba40-d1c8fdc27f11
+    component_id: block.system_branding_block
+    component_version: 7d528e00f56b3abf
+    inputs:
+      label: 'Site branding'
+      label_display: '0'
+      use_site_logo: true
+      use_site_name: false
+      use_site_slogan: false
+  6d13ceff-24ca-47d3-9a3b-10bc48480618:
+    parent_uuid: 3b448d2f-f191-44cb-8189-2362dbf3fe18
+    slot: navigation
+    uuid: 6d13ceff-24ca-47d3-9a3b-10bc48480618
+    component_id: block.system_menu_block.main
+    component_version: 322535c0078cf59c
+    inputs:
+      label: 'Main navigation'
+      label_display: '0'
+      level: 1
+      depth: null
+      expand_all_items: false

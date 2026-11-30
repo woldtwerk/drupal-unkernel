@@ -1,0 +1,21 @@
+uuid: eed3802b-1736-4edb-a340-66d26ea516b7
+langcode: en
+status: true
+dependencies:
+  config:
+    - core.entity_view_mode.media.3_4_large
+    - field.field.media.image.field_media_image
+    - media.type.image
+_core:
+  default_config_hash: YPP01KEgrdIGTcBUKkHozW9FvgLVzCwCiGYK92wuRX4
+id: media.image.3_4_large
+targetEntityType: media
+bundle: image
+mode: 3_4_large
+content: {  }
+hidden:
+  created: true
+  field_media_image: true
+  name: true
+  thumbnail: true
+  uid: true

@@ -1,0 +1,30 @@
+_meta:
+  version: '1.0'
+  entity_type: crop
+  uuid: da5cd2bd-59cc-4633-a03d-758ca766dbdd
+  bundle: focal_point
+  default_langcode: en
+  depends:
+    f992cc0e-945e-4327-9450-ceb48ec61999: file
+default:
+  entity_id:
+    -
+      uuid: f992cc0e-945e-4327-9450-ceb48ec61999
+  entity_type:
+    -
+      value: file
+  uri:
+    -
+      value: 'public://2026-04/logo-light.svg'
+  x:
+    -
+      value: 124
+  'y':
+    -
+      value: 19
+  revision_uid:
+    -
+      target_id: 1
+  revision_translation_affected:
+    -
+      value: true

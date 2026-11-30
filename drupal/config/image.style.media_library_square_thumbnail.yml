@@ -1,0 +1,25 @@
+uuid: 95857436-3f32-494c-a5dd-db8021bff568
+langcode: en
+status: true
+dependencies:
+  module:
+    - focal_point
+_core:
+  default_config_hash: ZQBi9pTdEEbuTVyss_xMqXnCe__cm-Pq2iRWTcDR4C8
+name: media_library_square_thumbnail
+label: 'Media Library Square Thumbnail'
+effects:
+  10aaa04e-b821-481e-8555-5c29088daa27:
+    uuid: 10aaa04e-b821-481e-8555-5c29088daa27
+    id: focal_point_scale_and_crop
+    weight: -10
+    data:
+      width: 220
+      height: 220
+      crop_type: focal_point
+  c56991a3-15c4-43ce-b980-7d686a4885d8:
+    uuid: c56991a3-15c4-43ce-b980-7d686a4885d8
+    id: image_convert
+    weight: -9
+    data:
+      extension: webp

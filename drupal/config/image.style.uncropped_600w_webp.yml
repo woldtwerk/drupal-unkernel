@@ -1,0 +1,23 @@
+uuid: 7faeda26-1d3c-4051-a8e7-c3c2eaf96019
+langcode: en
+status: true
+dependencies: {  }
+_core:
+  default_config_hash: vue3zKZPTIQHov2gX91XfZ_A7eG884qLQTvlqJI_178
+name: uncropped_600w_webp
+label: 'Uncropped | 600w | WebP'
+effects:
+  e5267027-b558-48af-abe1-3edd8aa95234:
+    uuid: e5267027-b558-48af-abe1-3edd8aa95234
+    id: image_scale
+    weight: 1
+    data:
+      width: 600
+      height: null
+      upscale: false
+  ec83df89-51b4-49e4-93e2-7d02114d9b6c:
+    uuid: ec83df89-51b4-49e4-93e2-7d02114d9b6c
+    id: image_convert
+    weight: 2
+    data:
+      extension: webp

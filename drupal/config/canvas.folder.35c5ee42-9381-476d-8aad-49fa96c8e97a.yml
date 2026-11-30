@@ -1,0 +1,23 @@
+uuid: 35c5ee42-9381-476d-8aad-49fa96c8e97a
+langcode: en
+status: true
+dependencies:
+  config:
+    - canvas.component.sdc.mercury.accordion
+    - canvas.component.sdc.mercury.accordion-container
+    - canvas.component.sdc.mercury.footer
+    - canvas.component.sdc.mercury.grid
+    - canvas.component.sdc.mercury.group
+    - canvas.component.sdc.mercury.navbar
+    - canvas.component.sdc.mercury.section
+name: Layout
+configEntityTypeId: component
+weight: 0
+items:
+  - sdc.mercury.accordion
+  - sdc.mercury.accordion-container
+  - sdc.mercury.footer
+  - sdc.mercury.grid
+  - sdc.mercury.group
+  - sdc.mercury.navbar
+  - sdc.mercury.section

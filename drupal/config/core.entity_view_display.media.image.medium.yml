@@ -1,0 +1,21 @@
+uuid: ecb60f80-c6c5-40c0-b6e1-79a80bfc53b0
+langcode: en
+status: true
+dependencies:
+  config:
+    - core.entity_view_mode.media.medium
+    - field.field.media.image.field_media_image
+    - media.type.image
+_core:
+  default_config_hash: AUYzMZtnYTXssaHwW-N4ARHHccz1DRBkU55VJqOBNlA
+id: media.image.medium
+targetEntityType: media
+bundle: image
+mode: medium
+content: {  }
+hidden:
+  created: true
+  field_media_image: true
+  name: true
+  thumbnail: true
+  uid: true

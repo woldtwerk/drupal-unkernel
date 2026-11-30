@@ -21,27 +21,30 @@ tab: any URL, e.g. /node/1 (shell page, files in /_shell/)       service worker 
 
 ```sh
 pnpm install           # also fetches Node 24 for the scripts (devEngines.runtime)
-pnpm install-site      # once: native Drupal CMS install + cache warm-up in the guest (~7 min)
-pnpm build-image       # pack PHP + Drupal + DB into web/drupal.ext4 (sparse)
+pnpm install-site      # once: native install from drupal/config + drupal/content into db/drupal.sqlite
+pnpm build-image       # pack PHP + Drupal + DB into web/drupal.ext4 (sparse), warm its caches in the guest
 pnpm serve             # http://127.0.0.1:8787/  (Chromium 137+ / JSPI)
 ```
 
-`install-site` installs the Mercury Demo template (pinned in `install-site.sh`) in a throwaway copy of `drupal/`
-with the packages it requires, uninstalls every module `drupal/` doesn't ship (plus a few core ones), and keeps only
-the DB, `settings.php` and public files: reproducible from a fresh clone. Every image style derivative is
-generated natively there (~2.5 min, ~14 MB; in the guest each takes seconds), as WebP where a style asks for AVIF,
-since the guest's GD has no AVIF.
+`install-site` installs the site from `drupal/config` and `drupal/content` (one YAML per entity, files beside them)
+with the code in `drupal/`, in a throwaway copy, and keeps only the DB, `settings.php` and public files: reproducible
+from a fresh clone. Every image style derivative is generated natively there (~14 MB; in the guest each takes
+seconds). Image styles convert to WebP, never AVIF: the guest's GD has none.
+
+`pnpm export-site` writes both directories back after changes to `db/drupal.sqlite` (made under Node, see below; the
+browser's stay in the browser): commit them. `install-site` replaces that DB, so unexported changes are lost. Users
+other than `admin` are not meant to be committed: the export warns about them.
 
 `install-site` and `build-image` need host `php` (pdo_sqlite), `composer`, `rsync` and `mke2fs` (e2fsprogs;
-keg-only in Homebrew: add `$(brew --prefix e2fsprogs)/sbin` to `PATH`). `build-image` packs only what the site runs:
-files matched by `.imageignore` (tests, docs, lockfiles, dev tooling, recipes), modules/themes not installed in
-`db/drupal.sqlite` and Composer dev packages (Drush) stay out, so the browser's Extend page can't enable them.
-It then boots the image under Node and warms it in place (`warm-image.mjs`, needs `php-aarch64/php`): anonymous and
-logged-in pages, so Drupal's caches, compiled Twig templates and PHP's opcache file cache (`/data/opcache`, so a
-boot doesn't recompile thousands of files) ship in the image. No login session is kept.
+keg-only in Homebrew: add `$(brew --prefix e2fsprogs)/sbin` to `PATH`); `export-site` needs `php`. `build-image` packs
+only what the site runs: files matched by `.imageignore` (tests, docs, lockfiles, dev tooling, recipes, content),
+modules/themes not installed in `db/drupal.sqlite` and Composer dev packages (Drush) stay out, so the browser's Extend
+page can't enable them. It then boots the image under Node and warms it in place (`warm-image.mjs`, needs
+`php-aarch64/php`): anonymous and logged-in pages, so Drupal's caches, compiled Twig templates and PHP's opcache file
+cache (`/data/opcache`, so a boot doesn't recompile thousands of files) ship in the image. No login session is kept.
 
 The theme is a fork of [Mercury](https://www.drupal.org/project/mercury) 1.0.5 in `drupal/web/themes/custom/mercury`;
-`drupal/composer.json` lists `drupal/mercury` under `replace`, so the site template doesn't bring a second copy. Keep
+`drupal/composer.json` lists `drupal/mercury` under `replace`, so Composer doesn't bring a second copy. Keep
 the machine name: the demo's Canvas components refer to it. After changing its CSS or the classes in its templates, run
 `npm install && npm run build` in that directory and commit `build/`.
 
@@ -129,12 +132,14 @@ pnpm start             # serve db/drupal.sqlite at http://127.0.0.1:8888/ (Ctrl-
 
 Mounts `php-aarch64/` and `drupal/` over 9p. Needs Node 24+ (JSPI): `pnpm install` provides it via `devEngines.runtime`, whatever the system Node.
 
-```sh
-pnpm drush pm:uninstall <module> -y   # Drush inside the guest against db/drupal.sqlite (saved on success)
-```
+To enable a module (or a theme, with `theme:install`) whose code is in `drupal/`, stop `pnpm start` first: on Ctrl-C it
+saves its own copy of the DB over `db/drupal.sqlite`, and while it runs an export misses its changes.
 
-To remove a module for good: uninstall it with Drush, `composer remove` it in `drupal/`, `pnpm drush cr`,
-then `pnpm build-image` (browsers drop their old overlay when the image changes).
+```sh
+pnpm drush pm:install <module> -y  # Drush inside the guest against db/drupal.sqlite (saved on success)
+pnpm export-site                   # write the change to drupal/config and drupal/content, then commit it
+pnpm build-image                   # browsers drop their old overlay when the image changes
+```
 
 ## Rebuild PHP
 

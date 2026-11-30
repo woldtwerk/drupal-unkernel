@@ -1,0 +1,8 @@
+uuid: 3a910e77-2cdb-4286-ba92-6e5335c38cb5
+langcode: en
+status: true
+dependencies: {  }
+name: Drupical
+configEntityTypeId: component
+weight: 0
+items: {  }

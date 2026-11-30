@@ -1,0 +1,13 @@
+uuid: a2615df2-c9cf-4a91-a01d-342196bb5ecf
+langcode: en
+status: true
+dependencies:
+  config:
+    - canvas.component.block.views_block.publishing_content-block_drafts
+    - canvas.component.block.views_block.recent_content-block_recent_content
+name: Dashboard
+configEntityTypeId: component
+weight: 0
+items:
+  - block.views_block.publishing_content-block_drafts
+  - block.views_block.recent_content-block_recent_content

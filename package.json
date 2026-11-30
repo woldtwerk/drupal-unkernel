@@ -12,6 +12,7 @@
   },
   "scripts": {
     "install-site": "./install-site.sh",
+    "export-site": "./export-site.sh",
     "start": "node run.mjs",
     "build-php": "./build-php.sh",
     "build-image": "./build-image.sh",

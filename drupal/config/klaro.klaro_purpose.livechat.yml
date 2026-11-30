@@ -1,0 +1,10 @@
+uuid: 77a6a55d-5e6e-4ff0-bdbd-cc838ca51249
+langcode: en
+status: true
+dependencies: {  }
+_core:
+  default_config_hash: 1PTw_ErrIEO0qT4X6G3QCbRnAnoKOpaqwQiAWHbisGg
+id: livechat
+label: 'Live chat'
+description: ''
+weight: 3

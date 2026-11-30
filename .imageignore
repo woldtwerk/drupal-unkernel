@@ -20,8 +20,9 @@
 + /web/modules/contrib/drupal_cms_helper/tests/src/Traits/***
 - /web/modules/contrib/drupal_cms_helper/tests/**
 
-# project dev files, install-time recipes
+# project dev files, install-time recipes and content
 /.ddev/
+/content/
 /drush/
 /recipes/
 /web/core/recipes/

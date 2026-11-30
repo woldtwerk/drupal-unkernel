@@ -1,0 +1,32 @@
+uuid: 95e93066-5e58-4b55-b3ee-e4ae776bf1da
+langcode: en
+status: true
+dependencies:
+  theme:
+    - mercury
+_core:
+  default_config_hash: e-BYx-ydu8nK56L_l_MfYluD7j6f8pA-p-uJjTNepKA
+active_version: '5524813695409257'
+versioned_properties:
+  active:
+    settings:
+      prop_field_definitions:
+        id:
+          required: true
+          field_type: string
+          field_storage_settings: {  }
+          field_instance_settings: {  }
+          field_widget: string_textfield
+          default_value:
+            -
+              value: anchor-id
+          expression: ℹ︎string␟value
+          derived_schema_metadata:
+            string_shape: {  }
+    fallback_metadata:
+      slot_definitions: {  }
+label: Anchor
+id: sdc.mercury.anchor
+provider: mercury
+source: sdc
+source_local_id: 'mercury:anchor'
