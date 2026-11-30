@@ -314,6 +314,9 @@ The order of these steps predates the template goal and changes once the install
    - Import runs files, then crops, then the rest, inside one explicit transaction (the `TypeError` above).
 3. Image from git, with history replayed, without derivatives and content caches. → A page edited in three commits has
    three revisions; cache tables empty; build and page times measured.
+   - Partly done (2026-11-30): the pages workflow builds the image from git and reuses the deployed one while its inputs
+     are unchanged. Tested with the workflow's shell steps against a local server.
+   - Open: history replay; derivatives and warmed caches are still in the image, as public pages need them until step 4.
 4. CI: derivatives and static export at the root; shell under `_shell/`. → Public pages load without Drupal,
    `/user/login` boots it.
 5. `sw.js` serves published files (see Files). → Browsing published content generates no derivative in the guest;
