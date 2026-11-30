@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "0ccac7bb507094a509421af467406d4f",
+    "content-hash": "e201d3052ec90b818c0ac48e29a67953",
     "packages": [
         {
             "name": "asm89/stack-cors",
@@ -2910,93 +2910,6 @@
                 "issues": "http://drupal.org/project/issues/menu_link_attributes"
             },
             "published-time": "2026-10-08T14:10:00+00:00"
-        },
-        {
-            "name": "drupal/mercury",
-            "version": "1.0.5",
-            "source": {
-                "type": "git",
-                "url": "https://git.drupalcode.org/project/mercury.git",
-                "reference": "1.0.5"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://ftp.drupal.org/files/projects/mercury-1.0.5.zip",
-                "reference": "1.0.5",
-                "shasum": "7fdf9671e2f74eccb4f4d806f279f4fa8f4153c5"
-            },
-            "require": {
-                "drupal/core": "^11.3",
-                "drupal/cva": "^1"
-            },
-            "conflict": {
-                "drupal/experience_builder": "*"
-            },
-            "require-dev": {
-                "drupal/canvas": "^1"
-            },
-            "type": "drupal-theme",
-            "extra": {
-                "drupal": {
-                    "version": "1.0.5",
-                    "datestamp": "1780368496",
-                    "security-coverage": {
-                        "status": "covered",
-                        "message": "Covered by Drupal's security advisory policy"
-                    }
-                }
-            },
-            "notification-url": "https://packages.drupal.org/8/downloads",
-            "license": [
-                "GPL-2.0-or-later"
-            ],
-            "authors": [
-                {
-                    "name": "balintbrews",
-                    "homepage": "https://www.drupal.org/user/613760"
-                },
-                {
-                    "name": "ckrina",
-                    "homepage": "https://www.drupal.org/user/1206650"
-                },
-                {
-                    "name": "galactus86",
-                    "homepage": "https://www.drupal.org/user/1203916"
-                },
-                {
-                    "name": "jurgenhaas",
-                    "homepage": "https://www.drupal.org/user/168924"
-                },
-                {
-                    "name": "lanny heidbreder",
-                    "homepage": "https://www.drupal.org/user/19794"
-                },
-                {
-                    "name": "pameeela",
-                    "homepage": "https://www.drupal.org/user/1431110"
-                },
-                {
-                    "name": "penyaskito",
-                    "homepage": "https://www.drupal.org/user/959536"
-                },
-                {
-                    "name": "phenaproxima",
-                    "homepage": "https://www.drupal.org/user/205645"
-                },
-                {
-                    "name": "thejimbirch",
-                    "homepage": "https://www.drupal.org/user/2507260"
-                }
-            ],
-            "description": "A scalable, modern Drupal CMS prototype theme, integrating cutting-edge front-end tools and a flexible, component-based design system.",
-            "homepage": "https://www.drupal.org/project/mercury",
-            "keywords": [
-                "Actively maintained"
-            ],
-            "support": {
-                "source": "https://git.drupalcode.org/project/mercury"
-            },
-            "published-time": "2026-06-02T02:47:56+00:00"
         },
         {
             "name": "drupal/metatag",

@@ -29,6 +29,7 @@
         "drupal/core-recipe-unpack": "^11.4",
         "drupal/core-recommended": "^11.4",
         "drupal/core-vendor-hardening": "^11.4",
+        "drupal/cva": "^1",
         "drupal/drupal_cms_helper": "^2",
         "drupal/drupal_cms_installer": "^2",
         "drupal/easy_breadcrumb": "^2.0.9",
@@ -42,7 +43,6 @@
         "drupal/media_file_delete": "^1",
         "drupal/media_library_bulk_upload": "^1",
         "drupal/menu_link_attributes": "^1.5",
-        "drupal/mercury": "^1.0.5",
         "drupal/metatag": "^2",
         "drupal/pathauto": "^1.13",
         "drupal/recipe_locale": "^1",
@@ -53,6 +53,9 @@
         "drupal/tagify": "^2.0.4",
         "drupal/token_or": "^2.2",
         "drupal/yoast_seo": "^2.1"
+    },
+    "replace": {
+        "drupal/mercury": "*"
     },
     "require-dev": {
         "drush/drush": "^13.7"

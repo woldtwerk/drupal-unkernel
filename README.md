@@ -40,6 +40,11 @@ It then boots the image under Node and warms it in place (`warm-image.mjs`, need
 logged-in pages, so Drupal's caches, compiled Twig templates and PHP's opcache file cache (`/data/opcache`, so a
 boot doesn't recompile thousands of files) ship in the image. No login session is kept.
 
+The theme is a fork of [Mercury](https://www.drupal.org/project/mercury) 1.0.5 in `drupal/web/themes/custom/mercury`;
+`drupal/composer.json` lists `drupal/mercury` under `replace`, so the site template doesn't bring a second copy. Keep
+the machine name: the demo's Canvas components refer to it. After changing its CSS or the classes in its templates, run
+`npm install && npm run build` in that directory and commit `build/`.
+
 Login: `admin` / `admin` (local throwaway only). "Reset site" drops the IndexedDB overlay and cookies.
 Changes (content, config, logins) persist across reloads in IndexedDB.
 
