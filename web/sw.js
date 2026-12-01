@@ -144,6 +144,13 @@ const credentiallessFrames = (html, origin) => html.replace(/<iframe\b(?:"[^"]*"
   return src && !`${src}/`.startsWith(`${origin}/`) ? `${tag.slice(0, 7)} credentialless${tag.slice(7)}` : tag;
 });
 
+// Firefox leaves a frame outside this worker when its srcdoc changes after it was added (Canvas's editor preview):
+// nothing it loads would reach Drupal. Putting the frame in again, in place, keeps it inside.
+const IS_FIREFOX = /Firefox\//.test(navigator.userAgent);
+const KEEP_SRCDOC_FRAMES = `<script>new MutationObserver((changes) => {
+  for (const { target } of changes) if (target.localName === "iframe") target.parentNode?.insertBefore(target, target.nextSibling);
+}).observe(document, { subtree: true, attributes: true, attributeFilter: ["srcdoc"] });</script>`;
+
 // The tab that owns the VM: remembered by id, else found by asking every top-level tab.
 let ownerId;
 async function shellClient() {
@@ -190,6 +197,8 @@ async function toDrupal(req, url) {
   let content = noBody ? null : r.body;
   if (content && /^text\/html/i.test(headers.get("content-type"))) {
     content = credentiallessFrames(new TextDecoder().decode(content), url.origin);
+    // First in <head>: before any script that fills a frame.
+    if (IS_FIREFOX) content = content.replace(/<head\b[^>]*>/i, (head) => head + KEEP_SRCDOC_FRAMES);
     headers.delete("content-length");
   }
   return new Response(content, { status: r.status, statusText: r.statusText, headers });
