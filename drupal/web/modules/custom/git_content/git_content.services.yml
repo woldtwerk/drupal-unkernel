@@ -1,0 +1,13 @@
+services:
+  git_content.exporter:
+    class: Drupal\git_content\Exporter
+    arguments: ['@Drupal\Core\DefaultContent\Exporter', '@entity_type.manager', '@entity.repository', '@keyvalue', '@file_system', '@database']
+  git_content.user_export_subscriber:
+    class: Drupal\git_content\EventSubscriber\UserExportSubscriber
+    tags:
+      - { name: event_subscriber }
+  git_content.file_name_subscriber:
+    class: Drupal\git_content\EventSubscriber\FileNameSubscriber
+    arguments: ['@entity_type.manager', '@system.file_event.subscriber']
+    tags:
+      - { name: event_subscriber }

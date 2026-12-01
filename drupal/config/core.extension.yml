@@ -27,6 +27,7 @@ module:
   focal_point_css_preview: 0
   gin_login: 0
   gin_toolbar: 0
+  git_content: 0
   image: 0
   klaro: 0
   layout_builder: 0

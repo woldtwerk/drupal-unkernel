@@ -33,8 +33,11 @@ from a fresh clone. Every image style derivative is generated natively there (~1
 seconds). Image styles convert to WebP, never AVIF: the guest's GD has none.
 
 `pnpm export-site` writes both directories back after changes to `db/drupal.sqlite` (made under Node, see below; the
-browser's stay in the browser): commit them. `install-site` replaces that DB, so unexported changes are lost. Users
-other than `admin` are not meant to be committed: the export warns about them.
+browser's stay in the browser): commit them. `install-site` replaces that DB, so unexported changes are lost. All
+pages, nodes, media, files, crops, menu links, terms and redirects are exported, used or not, and the users they refer
+to, with name and status only (`admin` stays referenced by ID). Uploads get unique file names, as the export puts all
+files into one directory. The module `drupal/web/modules/custom/git_content` does both and tracks changes since the
+install, for saving them to git from the browser (not built yet).
 
 `install-site` and `build-image` need host `php` (pdo_sqlite), `composer`, `rsync` and `mke2fs` (e2fsprogs;
 keg-only in Homebrew: add `$(brew --prefix e2fsprogs)/sbin` to `PATH`); `export-site` needs `php`. `build-image` packs

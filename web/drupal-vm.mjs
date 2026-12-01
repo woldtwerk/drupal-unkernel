@@ -75,20 +75,30 @@ EOF`);
   }
 }
 
-// loginAs(): find or create the account for a git host identity (JSON on stdin, never part of the code),
-// give it the mapped role and print a one-time login path. An uncaught exception exits non-zero.
-const LOGIN_PHP = String.raw`
+// Boots Drupal, for the scripts below.
+const BOOT_PHP = String.raw`
 use Drupal\Core\DrupalKernel;
-use Drupal\user\Entity\User;
 use Symfony\Component\HttpFoundation\Request;
 
-$in = json_decode(file_get_contents('php://stdin'), true, 2, JSON_THROW_ON_ERROR);
 $autoloader = require '/app/web/autoload.php';
 $request = Request::create('/');
 $kernel = DrupalKernel::createFromRequest($request, $autoloader, 'prod');
 $kernel->boot();
 $kernel->preHandle($request);
+`;
 
+/** Run PHP in the booted site, input as JSON on stdin (never part of the code). */
+function drupalPhp(vm, code, input) {
+  return vm.exec(PHP[0], [...PHP.slice(1), "-d", "opcache.file_cache=/data/opcache", "-r", BOOT_PHP + code],
+    { cwd: "/app/web", input: JSON.stringify(input) });
+}
+
+// loginAs(): find or create the account for a git host identity, give it the mapped role and print a one-time
+// login path. An uncaught exception exits non-zero.
+const LOGIN_PHP = String.raw`
+use Drupal\user\Entity\User;
+
+$in = json_decode(file_get_contents('php://stdin'), true, 2, JSON_THROW_ON_ERROR);
 if (!in_array($in['role'], ['administrator', 'content_editor'], true)) throw new InvalidArgumentException('bad role');
 // A version 5 UUID of the identity: it stays when the login is renamed.
 $hash = sha1($in['host'] . ':' . $in['id']);
@@ -117,13 +127,41 @@ echo "\n/user/reset/" . $account->id() . "/$time/" . user_pass_rehash($account, 
 
 /** Drupal account for { host, id, login, role }: returns a one-time login path (without the base path). */
 export async function loginAs(vm, { host, id, login, role }) {
-  const r = await vm.exec(PHP[0], [...PHP.slice(1), "-d", "opcache.file_cache=/data/opcache", "-r", LOGIN_PHP],
-    { cwd: "/app/web", input: JSON.stringify({ host, id, login, role }) });
+  const r = await drupalPhp(vm, LOGIN_PHP, { host, id, login, role });
   // Anchored: PHP may print warnings first.
   const path = r.stdout.match(/^\/user\/reset\/\d+\/\d+\/[\w-]+\/login$/m)?.[0];
   if (r.exitCode !== 0 || !path) throw new Error(`Drupal login failed (exit ${r.exitCode})\n${r.stdout}${r.stderr}`);
   return path;
 }
+
+// Module git_content, for saving content to git.
+const CHANGES_PHP = String.raw`
+$out = \Drupal::service('git_content.exporter')->changes();
+$out['tracked'] = (object) $out['tracked'];
+echo "\ngit_content ", json_encode($out, JSON_THROW_ON_ERROR), "\n";
+`;
+
+const SAVED_PHP = String.raw`
+$in = json_decode(file_get_contents('php://stdin'), true, 3, JSON_THROW_ON_ERROR);
+\Drupal::service('git_content.exporter')->saved($in['files'], $in['tracked']);
+echo "\ngit_content null\n";
+`;
+
+async function gitContent(vm, code, input) {
+  const r = await drupalPhp(vm, code, input);
+  const json = r.stdout.match(/^git_content (.*)$/m)?.[1];
+  if (r.exitCode !== 0 || !json) throw new Error(`git_content failed (exit ${r.exitCode})\n${r.stdout}${r.stderr}`);
+  return JSON.parse(json);
+}
+
+/**
+ * The content that differs from git: { files: [{ path, base, content, label, type, draft }], tracked, warnings }.
+ * Paths are relative to drupal/content. base is null for a new file, content (base64) is null for a deletion.
+ */
+export const contentChanges = (vm) => gitContent(vm, CHANGES_PHP);
+
+/** Record a save to git: files is { path: new blob SHA, or null if deleted }, tracked as contentChanges() gave it. */
+export const contentSaved = (vm, { files, tracked }) => gitContent(vm, SAVED_PHP, { files, tracked });
 
 const enc = new TextEncoder();
 

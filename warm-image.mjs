@@ -24,8 +24,14 @@ await startDrupal(vm, console.log, BASE_PATH);
 const run = async (args) => {
   const r = await vm.exec(args[0], args.slice(1));
   if (r.exitCode !== 0) throw new Error(`${args.join(" ")} exited ${r.exitCode}\n${r.stdout}${r.stderr}`);
+  return r.stdout;
 };
-const query = (sql) => run(["/opt/php/php", "-c", "/opt/php/php.ini", "-r", `(new PDO("sqlite:${DB}"))->exec("${sql}");`]);
+const php = (code) => run(["/opt/php/php", "-c", "/opt/php/php.ini", "-r", code]);
+const query = (sql) => php(`(new PDO("sqlite:${DB}"))->exec("${sql}");`);
+// The changes module git_content lists as unsaved. A locally built image may carry some already.
+const changes = () => php(`echo json_encode((new PDO("sqlite:${DB}"))->query("SELECT name, hex(value) FROM key_value
+  WHERE collection = 'git_content.changes' ORDER BY name")->fetchAll(PDO::FETCH_NUM));`);
+const unsaved = await changes();
 
 const jar = new Map();
 
@@ -83,6 +89,10 @@ await query("DELETE FROM sessions");
 jar.clear();
 await get("/");
 await get("/user/login");
+
+// Every visitor would see them as unsaved.
+const after = await changes();
+if (after !== unsaved) throw new Error(`warming changed the unsaved content changes:\n${unsaved}\n→ ${after}`);
 
 // WAL mode: fold the WAL into the DB, then flush the guest's and the disk's writes to the image.
 await query("PRAGMA wal_checkpoint(TRUNCATE)");

@@ -1,0 +1,6 @@
+name: 'Git content'
+type: module
+description: 'Tracks content changes and exports them as default content, to be saved to the git repository.'
+core_version_requirement: ^11
+dependencies:
+  - drupal:file

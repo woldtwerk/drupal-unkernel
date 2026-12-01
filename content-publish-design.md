@@ -1,7 +1,8 @@
 # Design: content sync and saving to git (step 4)
 
-State: **agreed 2026-11-30**, not implemented except order step 0. Builds on `content-config-plan.md`; differences are
-listed at the end.
+State: **agreed 2026-11-30**. Implemented: order step 0 (sign-in tried on the live site) and step 1, the 4a guest, not
+yet deployed. Not implemented: the 4a shell and 4b. Builds on `content-config-plan.md`; differences are listed at the
+end.
 
 Goal: an editor signs in on the live site, changes content, and the change lands in the repository. Visitors get it.
 
@@ -47,10 +48,11 @@ shell                                guest (Drupal)                      git hos
 
 ### Guest: module `git_content`
 
-- **Tracks** inserts, updates and deletes: type and UUID (a deleted file also its binary's name) in the key-value
-  store. Saving content in Drupal stays as fast as now. `install-site.sh` empties the list after its import.
-- **Exports** the listed entities and what they reference, when asked. One class, used by the shell (a PHP script run
-  like `loginAs()`) and by `export-content.php` (everything).
+- **Tracks** inserts, updates and deletes in the key-value store: type, UUID, label, a token new on every save, and for
+  files every name the binary had. Saving content in Drupal stays as fast as now. The import empties the list.
+- **Exports** the listed entities and what they reference, when asked. One class, used by the shell (`contentChanges()`
+  and `contentSaved()` in `web/drupal-vm.mjs`, run like `loginAs()`) and by `export-content.php` (everything).
+  References to other types are skipped with a warning.
 - **Types, an allowlist:** `canvas_page`, `node`, `media`, `file`, `crop`, `menu_link_content`, `taxonomy_term`,
   `redirect`, and the accounts these refer to. Generated media icons stay out.
 - **Authors** (decided 2026-11-30: user names may be in git): an account is exported with its name and status only,
@@ -58,10 +60,16 @@ shell                                guest (Drupal)                      git hos
   imported account again by its UUID, derived from the git account, and sets its role.
 - **Unique file names:** an upload whose name another file has gets a suffix (core's upload sanitize event). The
   export refuses files that still share one, and a deletion never removes a binary another file uses.
-- **Baseline:** `build-image.sh` writes the git blob SHA of every file in `drupal/content` into the image. A file
-  whose export has that SHA hasn't changed and is left out. After a save the guest records the new SHAs. All of this
-  lives on the guest disk, so a new image resets it together with the content.
-  The build fails if the finished image still has tracked changes: every visitor would see them as unsaved.
+- **Baseline:** after its import, `import-content.php` stores the git blob SHA of every file in `drupal/content` in the
+  database. A file whose export has that SHA hasn't changed and is left out. After a save the guest records the new
+  SHAs. All of this lives on the guest disk, so a new image resets it together with the content.
+  The build fails if warming the image changes the list: every visitor would see that as unsaved. A locally built image
+  can carry changes made in `db/`.
+- **Time** in the guest (Node, 1 CPU): 1–2 s for a few small changes, 3–4 s for a Canvas page, about 6 s for a page
+  that uses the 9.9 MB video.
+- **Known limits:** a file created without the upload event (Canvas has such a path), or renamed by Drupal because an
+  unused file of that name is on disk, can share a name; the export then refuses until one is renamed or removed.
+  Changed binaries are held in memory, base64 encoded, under PHP's 512 MB limit: large uploads are untested.
 
 ### Shell: `web/git-content.mjs` and a button
 
@@ -98,6 +106,7 @@ set could commit a page without the media it uses.
 - **Configuration** changed in the browser: content types, views, site name, and Canvas global regions, code
   components and brand kit. Change it locally and run `pnpm export-site`.
 - **Canvas auto-saves** not yet published in Canvas.
+- **A renamed account** on its own: its file is updated with the next saved content that refers to it.
 - **Pending drafts** of content that is already published: only the live revision is exported.
 - Edits not saved to git are lost when a new image arrives, including one caused by another editor's save (4a).
 
@@ -145,14 +154,14 @@ image takes about 720 MB of it: uploads have limited room, with or without 4b.
 | 4a | Redirect, media and term round trip through `site:install` |
 | 4a | Two uploads with the same name: both images are right after a reinstall |
 | 4a | Headless browser with a mocked GitHub API: sign in, edit, save |
-| 4a | **You**, once on the live site: sign in with a real token and save. Sign-in has never run against real GitHub |
+| 4a | **You**, once on the live site: sign in with a real token (done 2026-11-30) and save |
 | 4b | Image from commit A, content from commit B: every row of the table above; core's private method |
 
 ## Order
 
 0. **Try the existing sign-in on the live site** with your own token, before building on it. The generated `git.json`
    (see Sign-in setup) comes first and shows **Sign in** to every visitor.
-1. 4a guest: module, export, baseline, the export gap.
+1. 4a guest: module, export, baseline, the export gap. Done, not yet deployed.
 2. 4a shell: GitHub commit and dialog.
 3. 4b, after 4a has been used on the live site.
 
