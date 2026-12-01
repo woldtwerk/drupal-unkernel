@@ -368,6 +368,9 @@ let saving = false; // Save and Close wait, Escape does not close
 let saveRun = 0; // a closed dialog's collection is dropped
 let saveChanges; // contentChanges() of the open dialog
 
+// Disabled while a closed dialog's work still runs, so a click is never silently ignored.
+const saveBusy = () => ($("save-git").disabled = collecting || saving);
+
 // Calls into the guest write the overlay outside HTTP, as drupalLogin does.
 async function guestCall(call) {
   inflight++;
@@ -408,6 +411,7 @@ function resetSave() {
 
 async function collectChanges(run) {
   collecting = true;
+  saveBusy();
   try {
     // A save queued in Drupal goes in too, or it would be lost.
     while (proxy.writes() === -1) await new Promise((ok) => setTimeout(ok, 100));
@@ -434,6 +438,7 @@ async function collectChanges(run) {
     $("save-submit").disabled = false;
   } finally {
     collecting = false;
+    saveBusy();
   }
 }
 
@@ -447,7 +452,8 @@ function showSaved(commit) {
     link.textContent = commit.slice(0, 7);
     $("save-status").append(link, " ");
   }
-  $("save-status").append("Visitors see it once the site has been rebuilt (a few minutes).");
+  // Without a commit nothing gets rebuilt.
+  if (commit) $("save-status").append("Visitors see it once the site has been rebuilt (a few minutes).");
   $("save-list").replaceChildren();
   $("save-note").textContent = "";
   saveChanges = null;
@@ -473,6 +479,7 @@ $("save-form").addEventListener("submit", async (e) => {
   const run = saveRun;
   const changes = saveChanges;
   saving = true;
+  saveBusy();
   $("save-error").textContent = "";
   $("save-submit").disabled = $("save-close").disabled = true;
   try {
@@ -517,6 +524,7 @@ $("save-form").addEventListener("submit", async (e) => {
     }
   } finally {
     saving = false;
+    saveBusy();
     if (run === saveRun) $("save-close").disabled = false;
   }
 });

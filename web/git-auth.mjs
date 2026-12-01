@@ -118,7 +118,7 @@ const PERMISSIONS = "query($path: ID!){ project(fullPath: $path){ userPermission
 /**
  * Who the token belongs to and the Drupal role its repo permissions give. An expired token is refreshed once;
  * onTokens gets the new pair right away, as a refresh token only works once.
- * Returns { host, id, login, role, token, refreshToken }.
+ * Returns { host, id, login, role, token, refreshToken, defaultBranch }; no defaultBranch for gitlab.
  */
 export async function identify(config, { token, refreshToken }, onTokens = () => {}) {
   const { name, base_url: base, repo } = config;
