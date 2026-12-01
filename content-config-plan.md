@@ -81,45 +81,69 @@ merge) drops all of it.** Keeping content exports outside the disk does not cove
 - The password chosen in the installer doesn't survive a rebuild (users are exported without it), and the site e-mail
   address is part of config: replace it before committing to a public repository.
 
-### Ready-installed sites instead of installing in the browser (tested 2026-11-30, preliminary, still running)
+### Ready-installed sites instead of installing in the browser (tested 2026-11-30)
 
 Idea: CI installs Starter and Mercury Demo natively and ships both; the visitor's choice switches to one and applies
 their site name and account. Tested in the guest under Node (not in a browser, expect slower there), 4 CPUs, with Drush
-in the test image, which ships PHP's opcache file cache for the code (no Drupal caches; its download cost is not
-measured). The installer screens handing over to the switch are not built or tested.
+in the test image, which ships PHP's opcache file cache for the code (no Drupal caches). The installer screens handing
+over to the switch are not built or tested.
 
-| Mercury Demo, 3 runs each | English | German added afterwards |
+| Choice → first front page | Mercury Demo | Starter |
 | --- | --- | --- |
-| Switch to the site (symlink) | under 10 ms | under 10 ms |
-| Apply name, account, new keys, flush caches | 26–27 s | 26–27 s |
-| Add German: 31 projects, 14,319 strings, files shipped in the image | – | 205–210 s |
-| Choice → first front page | **36–38 s** | **245–249 s** |
-| Log in; first `/admin/content` | 7 s; 4 s | 8.5 s; 4.2 s |
+| English | **36–38 s** (3 runs) | **31 s** (1 run) |
+| English, without the opcache in the image | 55 s | 52 s |
+| German added afterwards, core and contrib | **245–249 s** (3 runs) | **218 s** |
+| German added afterwards, core only | 229 s | 204 s |
+| For comparison: command-line install in the guest, **without** the first front page (about 41 s cold) | 247 s | 213 s |
 
-The German step: install language and locale 57–59 s, import 54–56 s, translate config 76–79 s, flush caches 16–17 s.
-Downloading the `.po` files (2.3 MB on disk) is not included. For comparison, the full browser install took 436 s
-(English). Not measured yet: Starter timings, German with core translations only.
+- English, Mercury: switch (symlink) a few ms, applying name, account and keys and flushing caches 26 s (bootstrap 9 s,
+  flush 11 s), first front page 11 s; then log in 7 s, first `/admin/content` 4 s.
+- The German step (31 projects, 14,319 strings): install language and locale 58 s, import 55 s, translate config 78 s,
+  flush 17 s. Downloading the `.po` files (2.2 MiB) is not included. A German browser install was not timed.
+- The opcache adds about 110 MiB to the image; how much of it a visitor downloads is not measured.
 
 Checks, both templates:
 
 - The new account logs in, by name and by e-mail address; the prebuilt ones are rejected.
-- Private key, cron key, hash salt and site UUID are new and differ between runs.
-- No placeholder value left in the database or public files, also after browsing. No 5xx responses or server errors.
-- Some admin pages (3 on Mercury, 2 on Starter) log a PHP deprecation from `ContentEntityBase::hasTranslation()`; not
-  known whether a normal install does too.
-- Mercury, applied inputs against a fresh install with the same inputs: no config differences apart from random UUIDs.
-- Mercury, Drush prebuild against the web installer: the installer also enables `config_language_lock`, the prebuild has
-  one extra config (`recipe_locale.shipped.core-administrator_role`); otherwise inputs and random UUIDs.
+- Private key, cron key, hash salt and site UUID are new and differ between runs. Every other config UUID is shared by
+  all visitors.
+- No placeholder value left in the database or public files, also after browsing. No server errors.
+- Config equals a fresh install given the same inputs, apart from random UUIDs.
+- Some admin pages show a PHP deprecation from `ContentEntityBase::hasTranslation()` with verbose errors on; a fresh
+  Starter install does too (Mercury not checked).
+- Mercury against the web installer (English): the installer also enables `config_language_lock`; otherwise inputs, a
+  few state values and one shipped-config record.
 
-**Adding German afterwards is not the same as installing in German:** content stays marked English (installer: German),
-English remains as a second language under `/en`, config langcodes are mixed (294 German, 131 English), and
-`config_language_lock` with its 68 strings is missing.
+German:
 
-Sizes: the two ready sites are about 23 MiB together (databases 5.2 and 4.5 MB, Mercury's files 13.7 MB); code, PHP,
-sites and translations take 299 MiB before the opcache.
+- **Adding it afterwards is not the same as installing in German:** content stays marked English, English remains a
+  second language under `/en`, config langcodes are mixed (294 German, 131 English), `config_language_lock` is missing,
+  and some Canvas component labels differ.
+- After making German the default the front page was **404** until the English path aliases were set to `und`. A native
+  German web install showed a front page 404 too (seen once, cause not confirmed, not checked in the browser).
+- `drush site:install --locale=de` is no baseline: it imports no translations.
+- The translation file list must cover both sites (Starter's own file was missing).
 
-Open: shipping selected languages ready-installed too would avoid the German wait (not tested; all of about 107
-languages would likely not fit in 1 GB).
+A real implementation also has to:
+
+- Restart `php -S` (0.2 s) after the switch: without it, pages still came from the previous site or were mixed.
+- Hand over from the installer screens to the shell, and log the owner in (a one-time link as in `loginAs()`).
+- Replace the fixed `/data/db` link in `drupal-vm.mjs` with the chosen site, remember the choice across reloads, and
+  handle "nothing chosen yet".
+- Keep the modules of both sites in the image (pruning uses one database), and `language`/`locale` for German.
+- Empty the queue and caches in CI, and scrub free space after warming. Regenerate both keys for every visitor.
+
+Sizes: databases 5.2 and 4.5 MB, files 13.1 MiB (Mercury) and 0.25 MiB; the test image uses 354 MiB of ext4 without the
+opcache and 474 MiB with it, including Drush and the recipes a visitor image can drop.
+
+Open: **which languages to ship ready-installed** (not tested). A German database is about 13 MiB per template after the
+import and the files could be shared, so about 26 MiB per language for both templates: a few fit, all of about 107
+(about 2.7 GiB, plus up to about 250 MiB of `.po` files, estimated from German) don't fit in one image. CI could build
+them with the web installer (`?langcode=…`), setting the path aliases to `und` as above. Other languages would be added
+at run time and still need a way to download their translations.
+
+Not tested: browser end to end; ready-installed German; other languages; switching back or resetting; reload; Canvas
+editing, uploads, mail, cron and config sync after the switch.
 
 ### Already missing in today's site
 
