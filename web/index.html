@@ -57,8 +57,13 @@
     dialog h2 { font-size: 15px; margin: 0; }
     dialog form { flex-wrap: wrap; }
     dialog a { color: var(--muted); font-size: 13px; }
-    #auth-error { margin: 0; color: var(--error); white-space: pre-wrap; overflow-wrap: anywhere; }
-    #auth-error:empty { display: none; }
+    #auth-error, #save-error { margin: 0; color: var(--error); white-space: pre-wrap; overflow-wrap: anywhere; }
+    #auth-error:empty, #save-error:empty { display: none; }
+    #save-status, #save-note { margin: 0; }
+    #save-status:empty, #save-note:empty { display: none; }
+    #save-note { color: var(--muted); font-size: 13px; white-space: pre-wrap; }
+    #save-list { margin: 0; padding-left: 18px; max-height: 40vh; overflow: auto; }
+    #save-list:empty { display: none; }
     main { position: relative; min-height: 0; }
     iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; }
     #boot {
@@ -89,6 +94,7 @@
     <button id="reset" type="button">Reset site</button>
     <span id="user"></span>
     <button id="sign-in" type="button" hidden disabled>Sign in</button>
+    <button id="save-git" type="button" hidden disabled>Save to git</button>
     <button id="sign-out" type="button" hidden>Sign out</button>
   </header>
   <main>
@@ -115,6 +121,20 @@
       <a id="auth-token-link" target="_blank" rel="noopener">Create a token</a>
       <p id="auth-error" role="alert"></p>
       <button id="auth-cancel" type="button">Cancel</button>
+    </div>
+  </dialog>
+  <dialog id="save" aria-labelledby="save-title">
+    <div class="card">
+      <h2 id="save-title">Save to git</h2>
+      <p id="save-status"></p>
+      <ul id="save-list"></ul>
+      <p id="save-note"></p>
+      <form id="save-form">
+        <input id="save-message" value="Update content" aria-label="Commit message" autocomplete="off" required>
+        <button id="save-submit" disabled>Save</button>
+      </form>
+      <p id="save-error" role="alert"></p>
+      <button id="save-close" type="button">Close</button>
     </div>
   </dialog>
   <script type="module" src="/_shell/app.mjs"></script>

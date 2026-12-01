@@ -2,8 +2,9 @@
 // copy-on-write overlay persisted in IndexedDB), runs php -S in the guest and
 // answers the service worker's requests for Drupal URLs.
 import { checkSupport, createKernel, resetHttpDisk } from "./unkernel/web.mjs";
-import { guestHttp, loginAs, startDrupal } from "./drupal-vm.mjs";
+import { contentChanges, contentSaved, guestHttp, loginAs, startDrupal } from "./drupal-vm.mjs";
 import * as git from "./git-auth.mjs";
+import { saveContent } from "./git-content.mjs";
 import { createLivePreview } from "./live-preview.mjs";
 import { createPrefetcher } from "./prefetch.mjs";
 import { createProxy } from "./proxy.mjs";
@@ -205,6 +206,8 @@ function showUser(user) {
   $("user").textContent = user ? `${user.login} · ${user.role}` : "";
   delete $("user").dataset.state;
   $("sign-in").hidden = !auth || !!user;
+  // Content commits are GitHub's Git Data API for now.
+  $("save-git").hidden = !user || auth?.name !== "github";
   $("sign-out").hidden = !user;
 }
 function showAuthError(text) {
@@ -359,6 +362,173 @@ $("sign-out").addEventListener("click", () => {
   reloadSite();
 });
 
+// --- Save to git (git-content.mjs): the guest's changed content as one commit
+let collecting = false; // one contentChanges() at a time
+let saving = false; // Save and Close wait, Escape does not close
+let saveRun = 0; // a closed dialog's collection is dropped
+let saveChanges; // contentChanges() of the open dialog
+
+// Calls into the guest write the overlay outside HTTP, as drupalLogin does.
+async function guestCall(call) {
+  inflight++;
+  try {
+    return await call();
+  } finally {
+    inflight--;
+    scheduleSync();
+  }
+}
+
+const saveKind = (file) => (file.base == null ? "New" : file.content == null ? "Deleted" : "Changed");
+
+// One line per change; equal lines once (a file entity and its binary). Guest labels are untrusted.
+function renderSaveList(files, prefix = "") {
+  const seen = new Set();
+  for (const file of files) {
+    const label = file.label || file.path;
+    const line = `${prefix}${saveKind(file)} ${file.type} ${label}${file.draft ? " (draft)" : ""}`;
+    if (seen.has(line)) continue;
+    seen.add(line);
+    const li = document.createElement("li");
+    li.textContent = line;
+    $("save-list").append(li);
+  }
+}
+
+function resetSave() {
+  saveChanges = null;
+  $("save-status").textContent = "";
+  $("save-list").replaceChildren();
+  $("save-note").textContent = "";
+  $("save-error").textContent = "";
+  $("save-message").value = "Update content";
+  $("save-submit").disabled = true;
+  $("save-close").disabled = false;
+}
+
+async function collectChanges(run) {
+  collecting = true;
+  try {
+    // A save queued in Drupal goes in too, or it would be lost.
+    while (proxy.writes() === -1) await new Promise((ok) => setTimeout(ok, 100));
+    const changes = await guestCall(() => contentChanges(vm));
+    if (run !== saveRun || !$("save").open) return;
+    saveChanges = changes;
+    const count = changes.files.length;
+    $("save-status").textContent = count
+      ? `${count} change${count === 1 ? "" : "s"} to save.`
+      : "There is nothing to save.";
+    renderSaveList(changes.files);
+    const notes = [...(changes.warnings ?? [])];
+    if (changes.files.some((file) => file.draft)) {
+      notes.push("Drafts and unpublished content become public if the repository is public.");
+    }
+    $("save-note").textContent = notes.join("\n");
+    if (!count) {
+      // Reverted edits leave the guest's list only once it records them.
+      if (changes.tracked && Object.keys(changes.tracked).length) {
+        await guestCall(() => contentSaved(vm, { files: {}, tracked: changes.tracked }));
+      }
+      return;
+    }
+    $("save-submit").disabled = false;
+  } finally {
+    collecting = false;
+  }
+}
+
+function showSaved(commit) {
+  $("save-status").textContent = commit ? "Saved. " : "The repository already had these changes. ";
+  if (commit) {
+    const link = document.createElement("a");
+    link.href = `https://github.com/${auth.repo}/commit/${commit}`;
+    link.target = "_blank";
+    link.rel = "noopener";
+    link.textContent = commit.slice(0, 7);
+    $("save-status").append(link, " ");
+  }
+  $("save-status").append("Visitors see it once the site has been rebuilt (a few minutes).");
+  $("save-list").replaceChildren();
+  $("save-note").textContent = "";
+  saveChanges = null;
+}
+
+$("save-git").addEventListener("click", async () => {
+  if (collecting || saving) return; // never two collections at once, nor one beside a save
+  const run = ++saveRun;
+  resetSave();
+  $("save-status").textContent = "Collecting changes…";
+  $("save").showModal();
+  try {
+    await collectChanges(run);
+  } catch (err) {
+    log(`save: ${err.message}`);
+    if (run === saveRun && $("save").open) $("save-error").textContent = err.message;
+  }
+});
+
+$("save-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (saving || !saveChanges?.files.length) return;
+  const run = saveRun;
+  const changes = saveChanges;
+  saving = true;
+  $("save-error").textContent = "";
+  $("save-submit").disabled = $("save-close").disabled = true;
+  try {
+    // As checkSession: identify refreshes an expired token and stores the new pair right away.
+    const session = auth && git.loadSession(auth);
+    if (!session) throw new Error("Please sign in again.");
+    const identity = await git.identify(auth, session, (tokens) => git.saveSession(auth, { ...session, ...tokens }));
+    git.saveSession(auth, identity);
+    const result = await saveContent(auth, { token: identity.token, defaultBranch: identity.defaultBranch },
+      changes.files, $("save-message").value.trim() || "Update content");
+    // A second Escape closes the dialog all the same: what was committed is recorded either way.
+    const closed = () => run !== saveRun || !$("save").open;
+    if (result.conflicts) {
+      if (closed()) return;
+      $("save-status").textContent =
+        "Nothing was saved: the repository changed these since this version of the site was built.";
+      $("save-list").replaceChildren();
+      renderSaveList(result.conflicts, "Conflict: ");
+      $("save-note").textContent = "Make each change again once the new version of the site arrives.";
+      return;
+    }
+    let failure;
+    try {
+      // Always: saveContent saved everything, also what the head already had.
+      await guestCall(() => contentSaved(vm, { files: result.saved, tracked: changes.tracked }));
+    } catch (err) {
+      failure = err;
+      log(`save: ${failure.message}`);
+    }
+    if (closed()) return;
+    if (failure) {
+      $("save-error").textContent = `The commit exists, but the site could not record it (${failure.message}). Save again.`;
+      $("save-submit").disabled = false;
+      return;
+    }
+    showSaved(result.commit);
+  } catch (err) {
+    log(`save: ${err.message}`);
+    if (run === saveRun && $("save").open) {
+      $("save-error").textContent = err.message;
+      $("save-submit").disabled = false;
+    }
+  } finally {
+    saving = false;
+    if (run === saveRun) $("save-close").disabled = false;
+  }
+});
+
+$("save-close").addEventListener("click", () => $("save").close());
+$("save").addEventListener("cancel", (e) => {
+  if (saving) e.preventDefault(); // the commit is in flight
+});
+$("save").addEventListener("close", () => {
+  saveRun++; // a collection still running is dropped
+});
+
 $("reset").addEventListener("click", async () => {
   if (!confirm("Discard all changes to the site (content, users, config) and start from the image?")) return;
   status("Resetting…");
@@ -480,6 +650,7 @@ async function boot() {
   await resumeSession(checked);
   markReady();
   $("sign-in").disabled = false;
+  $("save-git").disabled = false;
 
   // The first page has no measurable progress (cold PHP and Drupal caches, a minute or more):
   // creep from 75 % towards 98 % until its HTML is parsed. Not the iframe's load event: that

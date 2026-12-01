@@ -37,7 +37,7 @@ browser's stay in the browser): commit them. `install-site` replaces that DB, so
 pages, nodes, media, files, crops, menu links, terms and redirects are exported, used or not, and the users they refer
 to, with name and status only (`admin` stays referenced by ID). Uploads get unique file names, as the export puts all
 files into one directory. The module `drupal/web/modules/custom/git_content` does both and tracks changes since the
-install, for saving them to git from the browser (not built yet).
+install, for saving them to git from the browser (**Save to git**, below).
 
 `install-site` and `build-image` need host `php` (pdo_sqlite), `composer`, `rsync` and `mke2fs` (e2fsprogs;
 keg-only in Homebrew: add `$(brew --prefix e2fsprogs)/sbin` to `PATH`); `export-site` needs `php`. `build-image` packs
@@ -96,6 +96,13 @@ signs users out of the shell and Drupal on their next visit.
 **Token sign-in** needs no registration (without `base_url` it is GitHub's only way): paste a personal access token
 (GitHub: Contents read and write; GitLab: `api`; Gitea/Forgejo: repository read and write, user read). GitHub
 fine-grained tokens don't work for invited collaborators on a personal repository: use a classic token with `repo`.
+
+**Save to git** (GitHub only for now) commits the content changed in the browser as one commit: the dialog lists new,
+changed and deleted items, drafts marked, and asks for a commit message. The token needs Contents read and write.
+`backend.branch` in `git.json` picks the branch (default: the repository's default branch). Canvas pages must be
+published in Canvas first. If the repository changed any of the same files since this site was built, nothing is saved:
+the change has to be made again once the new version arrives. Visitors see a commit after the next build (a few
+minutes).
 
 Caveats:
 

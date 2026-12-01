@@ -41,9 +41,15 @@ export function parseConfig(json) {
   };
   const backend = json?.backend;
   if (!backend) fail('missing "backend"');
-  const { name, repo, base_url = "", app_id = "" } = backend;
+  const { name, repo, base_url = "", app_id = "", branch = "" } = backend;
   if (!Object.hasOwn(BACKENDS, name)) fail(`backend.name must be one of ${Object.keys(BACKENDS).join(", ")}`);
   if (typeof base_url !== "string" || typeof app_id !== "string") fail("backend.base_url and backend.app_id must be strings");
+  // Optional: the branch to commit to, "" for the repository's default branch. Not a session key: adding it
+  // must not sign stored sessions out.
+  if (typeof branch !== "string" || (branch && (/\s/.test(branch) || branch.includes("..") ||
+    branch.startsWith("/") || branch.endsWith("/") || /[\^~:?*\[\\]/.test(branch)))) {
+    fail("backend.branch is not a valid branch name");
+  }
   const parts = typeof repo === "string" ? repo.split("/") : [];
   // GitLab projects may sit in nested groups.
   if (parts.length < 2 || (name !== "gitlab" && parts.length > 2) || !parts.every((p) => /^(?!\.\.?$)[\w.-]+$/.test(p))) {
@@ -59,7 +65,7 @@ export function parseConfig(json) {
     if (!/^https?:$/.test(url?.protocol) || url.search || url.hash) fail("backend.base_url must be an http(s) URL");
     base = url.href.replace(/\/+$/, "");
   }
-  return { name, repo, base_url: base, app_id };
+  return { name, repo, base_url: base, app_id, branch };
 }
 
 /** github needs the authenticator Worker, the others an OAuth application. */
@@ -134,7 +140,7 @@ export async function identify(config, { token, refreshToken }, onTokens = () =>
     throw new AuthError(`${new URL(url).host}: HTTP ${r.status}${r.data?.message ? ` ${r.data.message}` : ""}`, refused);
   }
 
-  let user, admin, push;
+  let user, admin, push, defaultBranch;
   if (name === "gitlab") {
     user = await api(`${base}/api/v4/user`);
     const { data, errors } = await api(`${base}/api/graphql`, {
@@ -148,9 +154,10 @@ export async function identify(config, { token, refreshToken }, onTokens = () =>
   } else {
     const root = name === "github" ? "https://api.github.com" : `${base}/api/v1`;
     user = await api(`${root}/user`);
-    const { permissions } = await api(`${root}/repos/${repo}`, {}, true);
-    admin = permissions?.admin || permissions?.maintain;
-    push = permissions?.push;
+    const repository = await api(`${root}/repos/${repo}`, {}, true);
+    admin = repository.permissions?.admin || repository.permissions?.maintain;
+    push = repository.permissions?.push;
+    defaultBranch = repository.default_branch;
   }
 
   const login = name === "gitlab" ? user.username : user.login;
@@ -158,7 +165,7 @@ export async function identify(config, { token, refreshToken }, onTokens = () =>
   const role = admin ? "administrator" : push ? "content_editor" : null;
   if (!role) throw new AuthError(`${login} has no write access to ${repo}`, true);
   const host = name === "github" ? "github.com" : new URL(base).hostname;
-  return { host, id: user.id, login, role, token, refreshToken };
+  return { host, id: user.id, login, role, token, refreshToken, defaultBranch };
 }
 
 // --- OAuth in a popup

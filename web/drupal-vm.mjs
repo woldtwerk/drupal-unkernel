@@ -88,9 +88,9 @@ $kernel->preHandle($request);
 `;
 
 /** Run PHP in the booted site, input as JSON on stdin (never part of the code). */
-function drupalPhp(vm, code, input) {
+function drupalPhp(vm, code, input, options = {}) {
   return vm.exec(PHP[0], [...PHP.slice(1), "-d", "opcache.file_cache=/data/opcache", "-r", BOOT_PHP + code],
-    { cwd: "/app/web", input: JSON.stringify(input) });
+    { cwd: "/app/web", input: JSON.stringify(input), ...options });
 }
 
 // loginAs(): find or create the account for a git host identity, give it the mapped role and print a one-time
@@ -147,8 +147,11 @@ $in = json_decode(file_get_contents('php://stdin'), true, 3, JSON_THROW_ON_ERROR
 echo "\ngit_content null\n";
 `;
 
+// 256 MiB: changed binaries come back base64 on stdout, over unkernel's 64 MiB default.
+const MAX_OUTPUT = 256 * 1024 * 1024;
+
 async function gitContent(vm, code, input) {
-  const r = await drupalPhp(vm, code, input);
+  const r = await drupalPhp(vm, code, input, { maxBuffer: MAX_OUTPUT });
   const json = r.stdout.match(/^git_content (.*)$/m)?.[1];
   if (r.exitCode !== 0 || !json) throw new Error(`git_content failed (exit ${r.exitCode})\n${r.stdout}${r.stderr}`);
   return JSON.parse(json);

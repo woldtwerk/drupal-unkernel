@@ -1,8 +1,8 @@
 # Design: content sync and saving to git (step 4)
 
-State: **agreed 2026-11-30**. Implemented: order step 0 (sign-in tried on the live site) and step 1, the 4a guest, not
-yet deployed. Not implemented: the 4a shell and 4b. Builds on `content-config-plan.md`; differences are listed at the
-end.
+State: **agreed 2026-11-30**. Implemented: order step 0 (sign-in tried on the live site), step 1 (the 4a guest) and
+step 2 (the 4a shell: **Save to git**), not yet deployed. Not implemented: 4b. Builds on `content-config-plan.md`;
+differences are listed at the end.
 
 Goal: an editor signs in on the live site, changes content, and the change lands in the repository. Visitors get it.
 
@@ -69,7 +69,8 @@ shell                                guest (Drupal)                      git hos
   that uses the 9.9 MB video.
 - **Known limits:** a file created without the upload event (Canvas has such a path), or renamed by Drupal because an
   unused file of that name is on disk, can share a name; the export then refuses until one is renamed or removed.
-  Changed binaries are held in memory, base64 encoded, under PHP's 512 MB limit: large uploads are untested.
+  Changed binaries are held in memory, base64 encoded: one 70 MB file exported in 7 s. unkernel stops a program at
+  256 MiB of output (about 190 MB of binaries in one save), and PHP's 512 MB limit may stop it earlier.
 
 ### Shell: `web/git-content.mjs` and a button
 
@@ -162,7 +163,7 @@ image takes about 720 MB of it: uploads have limited room, with or without 4b.
 0. **Try the existing sign-in on the live site** with your own token, before building on it. The generated `git.json`
    (see Sign-in setup) comes first and shows **Sign in** to every visitor.
 1. 4a guest: module, export, baseline, the export gap. Done, not yet deployed.
-2. 4a shell: GitHub commit and dialog.
+2. 4a shell: GitHub commit and dialog. Done, not yet deployed.
 3. 4b, after 4a has been used on the live site.
 
 ## Differences from `content-config-plan.md`
