@@ -4,6 +4,7 @@ _meta:
   uuid: bb5bbbb1-4a16-4b86-bbea-b215ab8096cf
   default_langcode: en
   depends:
+    d4771a84-0899-599e-bf58-dd486dce4f3c: user
     a7c58081-5fac-47cf-aea0-13c23efe3e8b: file
     bf4fa4f3-3674-4aa2-b168-e97b26789ecb: media
     094dbead-6908-4885-bc6b-f4554508b4c3: file
@@ -13,7 +14,7 @@ _meta:
 default:
   revision_user:
     -
-      target_id: 1
+      entity: d4771a84-0899-599e-bf58-dd486dce4f3c
   status:
     -
       value: true
@@ -64,7 +65,7 @@ default:
       uuid: a9c12d54-38ed-4b87-9d29-fc07377513e6
       component_id: sdc.mercury.heading
       inputs:
-        heading_text: 'Designed for flexibility, built for speed'
+        heading_text: 'Designed for flexibility, built for speeeeed'
         level: 1
         text_size: heading-responsive-7xl
         text_color: inverted

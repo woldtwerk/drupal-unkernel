@@ -1,0 +1,12 @@
+_meta:
+  version: '1.0'
+  entity_type: user
+  uuid: d4771a84-0899-599e-bf58-dd486dce4f3c
+  default_langcode: en
+default:
+  name:
+    -
+      value: woldtwerk@github.com
+  status:
+    -
+      value: true
