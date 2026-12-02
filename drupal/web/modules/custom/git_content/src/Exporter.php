@@ -182,8 +182,13 @@ class Exporter {
     // Atomic: a save can't slip between reading a token and removing its entry.
     $transaction = $this->database->startTransaction();
     $base = $this->keyValue->get(self::BASE);
+    $pending = $this->keyValue->get(Sync::PENDING);
     foreach ($files as $path => $sha) {
       $sha === NULL ? $base->delete($path) : $base->set($path, $sha);
+      // The site publishes it later; until then this save is what we keep.
+      $saved = (array) ($pending->get($path) ?? []);
+      $saved[] = $sha;
+      $pending->set($path, array_values(array_unique($saved, SORT_REGULAR)));
     }
     $changes = $this->keyValue->get(self::CHANGES);
     foreach ($tracked as $key => $token) {
@@ -206,6 +211,11 @@ class Exporter {
     $base = $this->keyValue->get(self::BASE);
     $base->deleteAll();
     $base->setMultiple($shas);
+    // The image was built from this: the site has published all of it.
+    $published = $this->keyValue->get(Sync::PUBLISHED);
+    $published->deleteAll();
+    $published->setMultiple($shas);
+    $this->keyValue->get(Sync::PENDING)->deleteAll();
     $this->keyValue->get(self::CHANGES)->deleteAll();
   }
 

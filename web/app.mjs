@@ -3,6 +3,7 @@
 // answers the service worker's requests for Drupal URLs.
 import { checkSupport, createKernel, resetHttpDisk } from "./unkernel/web.mjs";
 import { contentChanges, contentSaved, guestHttp, loginAs, startDrupal } from "./drupal-vm.mjs";
+import { syncContent } from "./content-sync.mjs";
 import * as git from "./git-auth.mjs";
 import { saveContent } from "./git-content.mjs";
 import { createLivePreview } from "./live-preview.mjs";
@@ -18,6 +19,10 @@ const JAR_KEY = "drupal-poc-cookies";
 // Static assets Drupal serves are cached here and answered by sw.js without the guest.
 // One cache per image version (its ETag), so a rebuilt image never serves stale files.
 const ASSET_CACHE_PREFIX = "drupal-assets-";
+// The editor flag sw.js reads: it can't see localStorage, and loses its globals when stopped. Not "drupal-assets-"
+// (deleted on a new image) or "drupal-disk " (the image's blocks).
+const EDITOR_CACHE = `drupal-editor ${BASE}/`; // sw.js's BASE keeps the trailing slash
+const EDITOR_KEY = new URL(BASE + "/_shell/editor", location.origin).href;
 const STATIC_ASSET = /\.(css|js|mjs|woff2?|ttf|otf|svg|png|jpe?g|gif|webp|avif|ico)$/i;
 let assetCache; // Promise<Cache | null>
 const LOG_LINES = 500;
@@ -61,10 +66,19 @@ function loadJar() {
     return [];
   }
 }
+let editorWrite = Promise.resolve();
 function saveJar() {
   try {
     localStorage.setItem(JAR_KEY, JSON.stringify([...jar]));
   } catch {}
+  const editor = [...jar.keys()].some((name) => /^S?SESS/.test(name));
+  // Writes in call order: a reload awaits the last one, and sw.js must not see an older flag.
+  editorWrite = editorWrite.then(async () => {
+    const cache = await caches.open(EDITOR_CACHE);
+    if (editor) await cache.put(EDITOR_KEY, new Response("1"));
+    else await cache.delete(EDITOR_KEY);
+  }).catch(() => {});
+  return editorWrite;
 }
 function storeCookie(setCookie) {
   const [pair, ...attrs] = setCookie.split(";");
@@ -101,6 +115,17 @@ async function clearAssetCaches() {
 async function dropDerivatives() {
   const cache = await assetCache;
   for (const req of (await cache?.keys()) ?? []) if (req.url.includes("/files/styles/")) await cache.delete(req);
+}
+// Changed files and crops: their originals and derivatives under the old bytes.
+async function dropContentAssets(paths) {
+  const names = paths.filter((path) => path.startsWith("file/") && !path.endsWith(".yml")).map((path) => path.slice(5));
+  const crops = paths.some((path) => path.startsWith("crop/"));
+  if (!names.length && !crops) return;
+  const cache = await assetCache;
+  for (const req of (await cache?.keys()) ?? []) {
+    const path = decodeURIComponent(new URL(req.url).pathname);
+    if (path.includes("/files/") && (crops || names.some((name) => path.includes(`/${name}`)))) await cache.delete(req);
+  }
 }
 function cacheAsset(method, path, r) {
   if (method !== "GET" || r.status !== 200 || !STATIC_ASSET.test(path.split("?")[0]) || path.startsWith(BASE + "/system/files/")) return;
@@ -242,6 +267,7 @@ async function drupalLogin(identity) {
       throw err;
     }
   } finally {
+    await saveJar();
     inflight--;
     scheduleSync(); // loginAs writes the DB outside HTTP
   }
@@ -354,10 +380,10 @@ $("auth").addEventListener("close", () => {
   $("auth-token").value = ""; // Drupal's scripts can read this page
   pending?.abort(); // Cancel or Escape
 });
-$("sign-out").addEventListener("click", () => {
+$("sign-out").addEventListener("click", async () => {
   git.clearSession();
   jar.clear();
-  saveJar();
+  await saveJar();
   showUser(null);
   reloadSite();
 });
@@ -452,8 +478,8 @@ function showSaved(commit) {
     link.textContent = commit.slice(0, 7);
     $("save-status").append(link, " ");
   }
-  // Without a commit nothing gets rebuilt.
-  if (commit) $("save-status").append("Visitors see it once the site has been rebuilt (a few minutes).");
+  // Without a commit nothing is deployed.
+  if (commit) $("save-status").append("Visitors see it once the site has been deployed (a minute or two).");
   $("save-list").replaceChildren();
   $("save-note").textContent = "";
   saveChanges = null;
@@ -498,7 +524,7 @@ $("save-form").addEventListener("submit", async (e) => {
         "Nothing was saved: the repository changed these since this version of the site was built.";
       $("save-list").replaceChildren();
       renderSaveList(result.conflicts, "Conflict: ");
-      $("save-note").textContent = "Make each change again once the new version of the site arrives.";
+      $("save-note").textContent = "Reload the page once the site has been rebuilt, then make the change again.";
       return;
     }
     let failure;
@@ -544,9 +570,10 @@ $("reset").addEventListener("click", async () => {
   await resetHttpDisk(DISK_NAME);
   await clearAssetCaches().catch(() => {});
   jar.clear();
-  saveJar();
+  await saveJar();
   git.clearSession();
-  location.reload();
+  // A reload would show the static page now: enter where the shell boots
+  location.href = BASE + "/user/login";
 });
 $("go").addEventListener("submit", (e) => {
   e.preventDefault();
@@ -617,6 +644,8 @@ async function latestWorker(registration) {
 }
 
 async function boot() {
+  // Existing visitors have a jar but no flag yet; sw.js reads it for the first top-level navigation.
+  await saveJar();
   const support = await checkSupport();
   if (!support.ok) throw new Error(`This browser can't run unkernel:\n${support.problems.join("\n")}`);
 
@@ -655,6 +684,18 @@ async function boot() {
   step(60, "Starting PHP…");
   await startDrupal(vm, log, BASE, { workers: cpus > 1 ? 4 : 1 });
   log(`[boot] php -S ready after ${Math.round(performance.now() - t0)} ms`);
+  // A deploy publishes content beside the image: import what git changed before the first page.
+  step(65, "Updating content…");
+  try {
+    const content = await guestCall(() => syncContent(vm));
+    log(`[boot] content ${content.status}${content.status === "synced" ? ` (${content.created} new, ${content.updated} changed, ${content.deleted} deleted)` : ""}`);
+    for (const warning of content.warnings ?? []) log(`content: ${warning}`);
+    await dropContentAssets(content.paths ?? []);
+  } catch (err) {
+    log(`content: ${err.message}`);
+    document.body.classList.add("show-log");
+    status("Content is as of an earlier build", "error");
+  }
   await resumeSession(checked);
   markReady();
   $("sign-in").disabled = false;

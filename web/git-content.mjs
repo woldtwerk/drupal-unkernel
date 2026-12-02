@@ -20,7 +20,7 @@ class RequestError extends Error {
 }
 
 /** Refuse a path outside drupal/content/<allowed type>/<allowed name>, before any request. */
-function checkPath(path) {
+export function checkPath(path) {
   const parts = typeof path === "string" ? path.split("/") : [];
   const [type, name] = parts;
   const allowed = parts.length === 2 && TYPES.has(type) && (type === "file"
@@ -30,7 +30,7 @@ function checkPath(path) {
 }
 
 /** The git blob SHA of bytes: SHA-1 of "blob <length>\0" followed by the bytes. */
-async function blobSha(bytes) {
+export async function blobSha(bytes) {
   const header = new TextEncoder().encode(`blob ${bytes.length}\0`);
   const blob = new Uint8Array(header.length + bytes.length);
   blob.set(header);

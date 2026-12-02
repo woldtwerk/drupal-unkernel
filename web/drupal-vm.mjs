@@ -166,6 +166,37 @@ export const contentChanges = (vm) => gitContent(vm, CHANGES_PHP);
 /** Record a save to git: files is { path: new blob SHA, or null if deleted }, tracked as contentChanges() gave it. */
 export const contentSaved = (vm, { files, tracked }) => gitContent(vm, SAVED_PHP, { files, tracked });
 
+// What the site published last, as this browser took it over: path -> blob SHA. No Drupal boot.
+const PUBLISHED_PHP = String.raw`
+$db = new PDO("sqlite:/var/lib/drupal/drupal.sqlite");
+$out = [];
+foreach ($db->query("SELECT name, value FROM key_value WHERE collection = 'git_content.published'") as $row) {
+  $out[$row['name']] = unserialize($row['value']);
+}
+echo "\ngit_content ", json_encode((object) $out, JSON_THROW_ON_ERROR), "\n";
+`;
+
+/** The published map the guest recorded: { path: blob SHA }. */
+export async function contentPublished(vm) {
+  const r = await vm.exec(PHP[0], [...PHP.slice(1), "-r", PUBLISHED_PHP]);
+  const json = r.stdout.match(/^git_content (.*)$/m)?.[1];
+  if (r.exitCode !== 0 || !json) {
+    throw new Error(`contentPublished failed (exit ${r.exitCode})\n${r.stdout}${r.stderr}`);
+  }
+  return JSON.parse(json);
+}
+
+// Module git_content's sync: import what the site published. files is path -> base64.
+const SYNC_PHP = String.raw`
+$in = json_decode(file_get_contents('php://stdin'), true, 3, JSON_THROW_ON_ERROR);
+$files = array_map(fn ($content) => base64_decode($content, TRUE), $in['files']);
+$out = \Drupal::service('git_content.sync')->sync((array) $in['published'], $files);
+echo "\ngit_content ", json_encode($out, JSON_THROW_ON_ERROR), "\n";
+`;
+
+/** Import what differs from the published map: returns counts and warnings. */
+export const contentSync = (vm, { published, files }) => gitContent(vm, SYNC_PHP, { published, files });
+
 const enc = new TextEncoder();
 
 /**
