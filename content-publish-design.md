@@ -1,8 +1,9 @@
 # Design: content sync and saving to git (step 4)
 
-State: **agreed 2026-11-30**. Implemented: order step 0 (sign-in tried on the live site), step 1 (the 4a guest) and
-step 2 (the 4a shell: **Save to git**), not yet deployed. Not implemented: 4b. Builds on `content-config-plan.md`;
-differences are listed at the end.
+State: **agreed 2026-11-30**. Implemented: order step 0 (sign-in tried on the live site), step 1 (the 4a guest), step
+2 (the 4a shell: **Save to git**) and 4b (content sync at boot), not yet deployed; also the routing step 4 (Tome's
+static export at the root, `/user/login` boots the shell). Builds on `content-config-plan.md`; differences are listed
+at the end.
 
 Goal: an editor signs in on the live site, changes content, and the change lands in the repository. Visitors get it.
 
@@ -109,7 +110,8 @@ set could commit a page without the media it uses.
 - **Canvas auto-saves** not yet published in Canvas.
 - **A renamed account** on its own: its file is updated with the next saved content that refers to it.
 - **Pending drafts** of content that is already published: only the live revision is exported.
-- Edits not saved to git are lost when a new image arrives, including one caused by another editor's save (4a).
+- Edits not saved to git are lost when a new image arrives: a code or config commit, or the workflow's `rebuild`
+  input. A content commit no longer drops them (4b).
 
 ### Sign-in setup
 
@@ -118,21 +120,44 @@ has sign-in with a pasted token and no setup. The popup still needs the Worker.
 
 ## 4b: Sync without a new image
 
-Today the workflow deploys the shell, unkernel and the image, **not the content files**: `.imageignore` leaves
-`drupal/content` out of the image, which holds the content as database rows. 4b adds them to the site:
+The workflow deploys the shell, unkernel and the image; `drupal/content` is no longer an image input. A content commit
+reuses the image and publishes the content files beside the shell:
 
-1. **Workflow:** `drupal/content` no longer counts as an image input, so a content commit reuses the image. The assemble
-   step copies it to `_shell/content/` and writes `_shell/content.json`, path → git blob SHA:
-   `{"node/<uuid>.yml": "<sha>", "file/hero.jpg": "<sha>", …}`
-2. **Shell, after booting:** fetches `content.json` (never from a cache, like `image.json`) and compares it with the
-   guest's baseline.
-3. It downloads only the files that differ, as `_shell/content/<path>?<sha>` so the CDN can't answer with an older one,
-   checks each SHA, and hands them to the guest.
-4. **Guest:** imports them and records the new SHAs.
+1. **Workflow:** `git ls-files` hashes everything except `drupal/content`, so a content commit keeps the deployed image.
+   The `workflow_dispatch` input `rebuild` builds one anyway (and still records `inputs`).
+2. **Assemble:** copies `drupal/content` to `_site/_shell/content/` and writes `_site/_shell/content.json`, path →
+   git blob SHA (`git hash-object --no-filters`, so it works without an index): `{"node/<uuid>.yml": "<sha>", …}`.
+   The static export is copied first, so it can't replace them.
+3. **Shell, after booting:** fetches `content.json` (no cache, like `image.json`) and compares it with the guest's
+   `git_content.published` map. Nothing differs: no further guest call. Otherwise it downloads only the differing
+   files as `_shell/content/<path>?<sha>`, checks each git blob SHA, refuses paths outside the content allowlist, and
+   hands them to the guest (`web/content-sync.mjs`, `contentSync()` in `web/drupal-vm.mjs`).
+4. **Guest:** imports them and records the new SHAs (`git_content.sync`). A second key-value collection, `pending`,
+   lists this browser's saves the site hasn't published yet. `setBaseline()` (image build) sets published = base and
+   clears pending; `saved()` appends to pending. A sync never calls `setBaseline()`.
 
-No git host API and no token: anonymous visitors get changes too, on any static host. The files become readable at
-public URLs; the public image already holds the same content. GitHub documents a 1 GB limit for a Pages site, and the
-image takes about 720 MB of it: uploads have limited room, with or without 4b.
+For each path where the published SHA differs from the stored one: if it equals the browser's base, the browser's own
+save arrived (or both deleted) — import nothing, clear pending; if it is in pending, an older own save arrived after a
+newer one — import nothing; otherwise git wins: create, update or delete, set base, clear pending. Paths whose SHA is
+unchanged are untouched, so browser-only changes stay and stay listed as unsaved. A failed path keeps its old
+published SHA and is retried at the next boot.
+
+- The import runs as the administrator in one explicit outer transaction (released before the script ends), with a
+  nested transaction per entity; a failure rolls that entity back, is reported as a warning and does not block the
+  others. Deletions run first (crops, then the rest, files last; users are only forgotten, never deleted), then
+  creates and updates: users, files, crops, then the rest in core Finder's dependency order. Creates use core's
+  `Importer::importContent()` with one entity per temp directory; updates build the entity with its private
+  `toEntity()` (reflection), copy the YAML's fields onto the loaded entity, clear fields git no longer has, keep the
+  path alias's pid (and delete a removed alias), and save a new revision with the log message "Updated from git".
+- Binaries of new file entities come from core's importer; a changed binary overwrites the existing file and flushes
+  its image derivatives. A changed crop flushes them too. A new git file whose name a local upload has keeps the name:
+  the local file (and its crop) is moved to a free name and stays listed as unsaved. A missing binary for a new file
+  entity is a warning. The revision log is not exported, so an imported entity exports to git's bytes.
+- The import fires the tracking hooks; the sync keeps the pre-sync change list minus the entities git won (plus the
+  moved local file). Right after a pure git sync `changes()` is empty.
+- Change tracking, path aliases and crops are verified against the full content B: exportAll() is byte-identical and
+  there are no duplicate aliases, crops or file names. Core's private `toEntity()` is covered by every update in that
+  test.
 
 | Since the baseline | Result |
 | --- | --- |
@@ -141,10 +166,31 @@ image takes about 720 MB of it: uploads have limited room, with or without 4b.
 | Changed in both | Git wins, on top; the browser's edit stays as the previous revision where revisions exist |
 | New / deleted in git | Created / deleted |
 
-- Creating uses core's importer. Updating needs its private `Importer::toEntity()`: one test covers it, as a core update
-  can break it. Deleting runs in an explicit transaction.
-- Each boot imports everything changed since the image was built. A manual "rebuild" input on the workflow resets that.
-- **Unknown, measure first:** import time and memory in the guest.
+- Each boot imports everything changed since the image was built. A manual `rebuild` on the workflow resets that.
+- If a file or crop changed, the shell drops the affected entries of its asset cache (originals too); Drupal
+  regenerates derivatives on the next request.
+- The save dialog's conflict text asks for a reload once the site has been rebuilt, then the change again.
+
+### Measured (2026-12-01, freshly built image, guest under Node, 1 CPU)
+
+Whole content B: 14 changed paths — 6 new entities, 4 updates, 2 deletions, including a Canvas page, a node, media
+with an upload, a menu link, a binary, a crop, two user names and a new user referenced by content.
+
+| Test | Result |
+| --- | --- |
+| `contentPublished` alone (no Drupal boot) | 0.3–0.35 s |
+| A boot with nothing changed (`content-sync.mjs`) | 0.3 s |
+| One changed Canvas page, PHP sync | 24 s, peak 36 MiB, RSS 113 MiB |
+| Whole content B, PHP sync | 74 s, peak 48 MiB, RSS 135 MiB |
+| Whole content B, `content-sync.mjs` end to end | 96 s |
+
+### Known limits
+
+- Sync runs only at boot. An already open tab keeps the content it booted with until reloaded.
+- **Unverified:** an unpublished Canvas auto-save of a page git changed may overwrite git when it is published later.
+- New uploads' derivatives are generated in the guest until the next image build (the image's pre-generated ones are
+  only for the content it was built from).
+- The `rebuild` input is the way to get a new image without a code or config change.
 
 ## Verification
 
@@ -156,7 +202,7 @@ image takes about 720 MB of it: uploads have limited room, with or without 4b.
 | 4a | Two uploads with the same name: both images are right after a reinstall |
 | 4a | Headless browser with a mocked GitHub API: sign in, edit, save |
 | 4a | **You**, once on the live site: sign in with a real token (done 2026-11-30) and save |
-| 4b | Image from commit A, content from commit B: every row of the table above; core's private method |
+| 4b | Image from commit A, content from commit B: every row of the table above; core's private method; exportAll() = B and no duplicate aliases or crops |
 
 ## Order
 
@@ -173,7 +219,7 @@ image takes about 720 MB of it: uploads have limited room, with or without 4b.
 | Export on every save | Track on save, export when saving to git | A Canvas page takes seconds to export |
 | Users exported without password and e-mail | Name and status only; user 1 not exported | Sign-in sets roles; no clash with the installed admin |
 | Sync through the git host's API after sign-in | Content published beside the image | Works for every visitor, no rate limits |
-| Unsaved edits kept outside the disk | Not yet | After 4b only code and config deploys drop them |
+| Unsaved edits kept outside the disk | Published content beside the image, imported at boot | A code or config deploy still replaces the image; a content commit doesn't |
 | Revision history from git log, local folder, static export | Later | Not needed to save and sync |
 | GitHub, GitLab, Gitea | GitHub first | The deploy workflow is GitHub's |
 

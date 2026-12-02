@@ -9,8 +9,8 @@ user programs, whatever the host CPU.
 ## Browser
 
 ```
-tab: any URL, e.g. /node/1 (shell page, files in /_shell/)       service worker (scope /)
-├─ unkernel.wasm (Linux 7.3, base shell, 1–4 CPUs) in Web Workers  top-level page loads → the shell page
+tab: static page, or /user/login (shell, files in /_shell/)      service worker (scope /)
+├─ unkernel.wasm (Linux 7.3, base shell, 1–4 CPUs) in Web Workers  unexported routes → the shell page
 │  ├─ /dev/wda = drupal.ext4, label kwdata → /data                 → postMessage to the shell page
 │  │    lazy HTTP Range reads, copy-on-write overlay in IndexedDB  ← status, headers, body
 │  ├─ /app, /opt/php: bind mounts of /data/app, /data/php
@@ -24,6 +24,8 @@ pnpm install           # also fetches Node 26 for the scripts (devEngines.runtim
 ./fetch-php.sh         # once: download the guest's PHP into php-aarch64/ (or build it, see Rebuild PHP)
 pnpm install-site      # once: native install from drupal/config + drupal/content into db/drupal.sqlite
 pnpm build-image       # pack PHP + Drupal + DB into web/drupal.ext4 (sparse), warm its caches in the guest
+pnpm static-site       # Tome's static HTML export into static/ (Tome is a dev dependency, not in the image)
+pnpm assemble-site     # _site/: static export at the root, the shell under _shell/ and as 404.html
 pnpm serve             # http://127.0.0.1:8787/  (Chromium 137+ / JSPI)
 ```
 
@@ -31,6 +33,12 @@ pnpm serve             # http://127.0.0.1:8787/  (Chromium 137+ / JSPI)
 with the code in `drupal/`, in a throwaway copy, and keeps only the DB, `settings.php` and public files: reproducible
 from a fresh clone. Every image style derivative is generated natively there (~14 MB; in the guest each takes
 seconds). Image styles convert to WebP, never AVIF: the guest's GD has none.
+
+`static-site` (Tome's `tome_static`, a Composer dev dependency) exports the installed site with a public
+`BASE_URL` (`https://<owner>.github.io/<repo>`, `http://127.0.0.1:8787` by default) into `static/`, in a throwaway
+copy, with Drupal-only routes (`/user/*`, `/admin*`, `/canvas*`, search) left out. `assemble-site` builds `_site/`
+from it: the export at the root, the shell under `_shell/` and as `404.html`, and the content files git holds under
+`_shell/content/` with their blob SHAs in `_shell/content.json`.
 
 `pnpm export-site` writes both directories back after changes to `db/drupal.sqlite` (made under Node, see below; the
 browser's stay in the browser): commit them. `install-site` replaces that DB, so unexported changes are lost. All
@@ -52,7 +60,8 @@ The theme is a fork of [Mercury](https://www.drupal.org/project/mercury) 1.0.5 i
 the machine name: the demo's Canvas components refer to it. After changing its CSS or the classes in its templates, run
 `npm install && npm run build` in that directory and commit `build/`.
 
-Login: `admin` / `admin` (local throwaway only). "Reset site" drops the IndexedDB overlay and cookies.
+Login: `admin` / `admin` (local throwaway only). "Reset site" drops the IndexedDB overlay and cookies, then enters at
+`/user/login` (the root would be the static page).
 Changes (content, config, logins) persist across reloads in IndexedDB.
 
 ## Sign in with GitHub, GitLab or Gitea/Forgejo
@@ -101,8 +110,8 @@ fine-grained tokens don't work for invited collaborators on a personal repositor
 changed and deleted items, drafts marked, and asks for a commit message. The token needs Contents read and write.
 `backend.branch` in `git.json` picks the branch (default: the repository's default branch). Canvas pages must be
 published in Canvas first. If the repository changed any of the same files since this site was built, nothing is saved:
-the change has to be made again once the new version arrives. Visitors see a commit after the next build (a few
-minutes).
+the change has to be made again once the new version arrives. Visitors see a commit after the next deploy (a minute
+or two; it reuses the image) and import it when their browser next boots.
 
 Caveats:
 
@@ -119,19 +128,29 @@ Caveats:
 Settings → Pages → Source: GitHub Actions, then run the workflow (the run of the first push fails without it). It takes
 the subpath and host from the Pages settings, so project sites, user sites and custom domains need no changes; it
 downloads PHP from a release of `woldtwerk/drupal-unkernel`, also in repositories made from it (`fetch-php.sh`), and
-runs `install-site` and `build-image`.
+runs `install-site` and, unless the deployed image is reused, `build-image`. Then `static-site` (the installed site is
+needed on every deploy) and `assemble-site`.
+
+Visitors get Tome's static HTML at the site root. `/user/login` and every route that was not exported answer with
+`404.html`, the shell, which boots Drupal in the browser as before: editors enter there. Forms and search on static
+pages don't work (they need Drupal); `/user/*`, `/admin*` and `/canvas*` are never exported.
 
 It names the image after its content, `drupal-<sha256 prefix>.ext4` (listed in `_shell/image.json`), and `sw.js`
 reports that as its ETag: Pages' own ETags differ between its servers and change with every deploy, and a browser drops
 the visitor's saved changes when the tag does. A new image drops them, a deploy of the same image doesn't, and two
 builds never produce the same one. `image.json` therefore also records a hash of what the image was built from
-(`drupal/`, the build scripts, the PHP release, unkernel, the host and subpath): while that is unchanged, the workflow
-downloads the deployed image instead of building. A tab opened before a new image was deployed needs a reload.
-Other branches can run the workflow by hand: it builds, but only `main` deploys.
+(`drupal/` without `drupal/content`, the build scripts, the PHP release, unkernel, the host and subpath): while that is
+unchanged, the workflow downloads the deployed image instead of building. A content-only commit therefore keeps the
+image; the shell imports the changed files (`_shell/content/`, `content.json`) when it next boots, and edits saved in
+the browser but not committed stay. The workflow's `rebuild` input builds a new image anyway. A tab opened before a
+new image was deployed needs a reload. Other branches can run the workflow by hand: it builds, but only `main`
+deploys.
 Range requests and the large file on Pages are untested. Local test of a subpath:
 `BASE_PATH=/drupal-unkernel pnpm build-image`, then `BASE=/drupal-unkernel pnpm serve` →
 http://127.0.0.1:8787/drupal-unkernel/ (the warmed caches hold URLs for the base path they were built with, so
-don't mix them). The guest runs `php -S` behind a
+don't mix them). The assembled site is served like Pages with `SITE=_site`: `BASE_PATH=/drupal-unkernel pnpm
+static-site && BASE_PATH=/drupal-unkernel ./assemble-site.sh`, then `BASE=/drupal-unkernel SITE=_site pnpm serve`.
+The guest runs `php -S` behind a
 generated router (`/srv/.router.php`): it tells PHP when the page is on HTTPS, and under a subpath it replaces
 Drupal's `.ht.router.php`, which forces base path `/`.
 
