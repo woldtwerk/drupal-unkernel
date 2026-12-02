@@ -58,6 +58,7 @@
         "drupal/mercury": "*"
     },
     "require-dev": {
+        "drupal/tome_static": "^1.16",
         "drush/drush": "^13.7"
     },
     "conflict": {

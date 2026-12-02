@@ -342,8 +342,8 @@ The order of these steps predates the template goal and changes once the install
      are unchanged. Deployed from `main`: building and uploading took under 4 minutes, a second run reused the image
      (build job 41 s), and the six public pages checked on the live site match a local build.
    - Open: history replay; derivatives and warmed caches are still in the image, as public pages need them until step 4.
-4. CI: derivatives and static export at the root; shell under `_shell/`. → Public pages load without Drupal,
-   `/user/login` boots it.
+4. Done: CI exports derivatives and the static site at the root; the shell sits under `_shell/`. → Public pages
+   load without Drupal, `/user/login` boots it.
 5. `sw.js` serves published files (see Files). → Browsing published content generates no derivative in the guest;
    a changed focal point shows the new crop.
 6. Content module and shell sync. Reuses the git backends of the sign-in work (`web/git-auth.mjs`), which has to be

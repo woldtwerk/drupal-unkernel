@@ -3,6 +3,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      rebuild:
+        description: Build a new image instead of reusing the deployed one
+        type: boolean
+        default: false
 permissions:
   contents: read
   pages: write
@@ -34,11 +39,13 @@ jobs:
           # The warmed caches are keyed by the site's host and subpath
           WARM_HOST: ${{ steps.pages.outputs.host }}
           BASE_PATH: ${{ steps.pages.outputs.base_path }}
+          REBUILD: ${{ inputs.rebuild }}
         run: |
-          inputs=$({ git ls-files -s -- drupal .imageignore fetch-php.sh php-aarch64/php.ini install-site.sh \
+          inputs=$({ git ls-files -s -- drupal ':(exclude)drupal/content' .imageignore fetch-php.sh php-aarch64/php.ini install-site.sh \
             import-content.php build-image.sh warm-image.mjs web/drupal-vm.mjs pnpm-lock.yaml .github/workflows/pages.yml
             echo "$WARM_HOST $BASE_PATH"; } | sha256sum | cut -c1-16)
           echo "inputs=$inputs" >> "$GITHUB_OUTPUT"
+          [ "$REBUILD" = "true" ] && exit 0
           live=$(curl -fsSL "${BASE_URL%/}/_shell/image.json?run=$GITHUB_RUN_ID" || true)
           if [ "$(jq -r .inputs <<<"$live" 2>/dev/null)" = "$inputs" ]; then
             name=$(jq -r .image <<<"$live")
@@ -47,11 +54,12 @@ jobs:
             echo "reused=true" >> "$GITHUB_OUTPUT"
           fi
       - uses: shivammathur/setup-php@v2
-        if: steps.image.outputs.reused != 'true'
         with:
           php-version: "8.5"
           extensions: gd, pdo_sqlite
           coverage: none
+      - name: Install the site
+        run: pnpm install-site
       - name: Build the image
         if: steps.image.outputs.reused != 'true'
         env:
@@ -60,28 +68,17 @@ jobs:
         run: |
           php -r 'exit(empty(gd_info()["WebP Support"]) ? 1 : 0);' || { echo "PHP's GD has no WebP" >&2; exit 1; }
           ./fetch-php.sh
-          pnpm install-site
           pnpm build-image
+      - name: Export the static site
+        env:
+          BASE_URL: ${{ steps.pages.outputs.base_url }}
+          BASE_PATH: ${{ steps.pages.outputs.base_path }}
+        run: ./static-site.sh
       - name: Assemble _site
         env:
           BASE_PATH: ${{ steps.pages.outputs.base_path }}
           INPUTS: ${{ steps.image.outputs.inputs }}
-        run: |
-          mkdir -p _site/_shell
-          find web -mindepth 1 -maxdepth 1 ! -name sw.js -exec cp -r {} _site/_shell/ \;
-          cp -r node_modules/unkernel/dist _site/_shell/unkernel
-          cp web/sw.js _site/sw.js
-          cp web/index.html _site/index.html
-          cp web/index.html _site/404.html
-          touch _site/.nojekyll
-          # Named after its content: sw.js tags it with that, so only a new image drops visitors' saved changes.
-          hash=$(sha256sum _site/_shell/drupal.ext4 | cut -c1-16)
-          mv _site/_shell/drupal.ext4 "_site/_shell/drupal-$hash.ext4"
-          echo "{\"image\":\"drupal-$hash.ext4\",\"inputs\":\"$INPUTS\"}" > _site/_shell/image.json
-          # Sign-in against this repository, unless a committed web/git.json says otherwise
-          [ -f _site/_shell/git.json ] || jq -n --arg repo "$GITHUB_REPOSITORY" \
-            '{backend: {name: "github", repo: $repo}}' > _site/_shell/git.json
-          sed -i "s#\"/_shell/#\"${BASE_PATH}/_shell/#g" _site/index.html _site/404.html _site/_shell/index.html
+        run: ./assemble-site.sh
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site

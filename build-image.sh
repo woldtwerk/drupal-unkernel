@@ -27,9 +27,9 @@ for d in "${drop[@]}"; do
   rm -rf "$d"
 done
 
-# Drop Composer dev packages (Drush) and rebuild the autoloader without them
+# Drop Composer dev packages (Drush, Tome) and rebuild the autoloader without them
 php -r '$j = json_decode(file_get_contents($argv[1]), true);
-  foreach ($j["packages"] as $p) if (in_array($p["name"], $j["dev-package-names"])) echo dirname($argv[1]), "/", $p["install-path"], "\n";' \
+  foreach ($j["packages"] as $p) if (in_array($p["name"], $j["dev-package-names"]) && !empty($p["install-path"])) echo dirname($argv[1]), "/", $p["install-path"], "\n";' \
   "$STAGE/app/vendor/composer/installed.json" | xargs -r rm -rf
 composer --working-dir="$STAGE/app" dump-autoload --no-dev --optimize --no-scripts --quiet
 rm "$STAGE/app/composer.json"

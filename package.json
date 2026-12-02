@@ -16,6 +16,8 @@
     "start": "node run.mjs",
     "build-php": "./build-php.sh",
     "build-image": "./build-image.sh",
+    "static-site": "./static-site.sh",
+    "assemble-site": "./assemble-site.sh",
     "serve": "node serve.mjs",
     "drush": "node drush.mjs"
   },

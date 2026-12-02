@@ -1,10 +1,11 @@
-// Routes every same-origin request outside /_shell/ to Drupal: the shell page
-// (/_shell/index.html, answered for every top-level page load) owns the VM and
-// answers over a MessageChannel. Under /_shell/ only the disk image's blocks are handled: kept across visits.
+// The root serves Tome's static export; the shell page (/_shell/index.html) boots Drupal for editors and for routes
+// that were not exported. Under /_shell/ only the disk image's blocks are handled: kept across visits.
 // "/" at a domain root, "/<repo>/" on GitHub Pages project sites.
 const BASE = new URL(self.registration.scope).pathname;
-// Not "drupal-assets-…": app.mjs deletes those.
+// Not "drupal-assets-…": app.mjs deletes those. Not "drupal-disk ": app.mjs's saveJar writes the editor flag here.
 const DISK_CACHE = `drupal-disk ${BASE}`;
+const EDITOR_CACHE = `drupal-editor ${BASE}`;
+const EDITOR_KEY = new URL(BASE + "_shell/editor", location.origin).href;
 const CHUNK = 262144; // unkernel's chunk size: its requests start on a chunk boundary
 const IMAGE = new URL(BASE + "_shell/drupal.ext4", location.origin).href;
 // The image below BASE: drupal.ext4 on a local server, drupal-<hash of its content>.ext4 deployed (pages.yml).
@@ -24,11 +25,38 @@ self.addEventListener("fetch", (e) => {
   }
   if (url.origin !== location.origin || url.pathname.startsWith(BASE + "_shell/") || url.pathname === BASE + "sw.js") return;
   if (req.mode === "navigate" && req.destination === "document" && req.method === "GET") {
-    e.respondWith(shellPage());
+    e.respondWith(navigate(req));
     return;
   }
-  e.respondWith(fromDrupal(req, url));
+  e.respondWith(passThrough(e, req, url));
 });
+
+// A top-level page load: editors get the shell, everyone else the static page; an unexported route (Pages' 404.html)
+// boots the shell too. Redirects (/foo → /foo/) are followed by fetch().
+async function navigate(req) {
+  if (await editorMode()) return shellPage();
+  const res = await fetch(req);
+  return res.status === 404 ? shellPage() : res;
+}
+
+// Requests of a static page (its top-level client) go to the network. The shell's iframe and workers go to Drupal.
+async function passThrough(e, req, url) {
+  const client = e.clientId ? await self.clients.get(e.clientId) : undefined;
+  if (client?.frameType === "top-level") return fetch(req);
+  const shell = await shellClient();
+  // No tab owns the VM: a static page's own iframe, or a worker
+  if (!shell) return fetch(req);
+  return fromDrupal(req, url, shell);
+}
+
+/** Whether app.mjs's cookie jar holds a Drupal session cookie: mirrored here by saveJar(). */
+async function editorMode() {
+  try {
+    return !!(await caches.match(EDITOR_KEY, { cacheName: EDITOR_CACHE }));
+  } catch {
+    return false;
+  }
+}
 
 // Cross-origin isolation, for the shared memory several CPUs need. credentialless: other origins' files still load.
 function isolated(res) {
@@ -128,8 +156,8 @@ async function toDisk(res) {
   }
 }
 
-async function fromDrupal(req, url) {
-  const res = isolated(await toDrupal(req, url));
+async function fromDrupal(req, url, shell) {
+  const res = isolated(await toDrupal(req, url, shell));
   // Drupal changes a stylesheet's or script's query when the file changes.
   if (res.status === 200 && url.search && /\.(css|js)$/.test(url.pathname)) {
     res.headers.set("Cache-Control", "max-age=31536000, immutable");
@@ -172,9 +200,7 @@ async function shellClient() {
   return found ?? undefined;
 }
 
-async function toDrupal(req, url) {
-  const shell = await shellClient();
-  if (!shell) return new Response("Drupal VM not running", { status: 503 });
+async function toDrupal(req, url, shell) {
   // Static assets the shell page cached earlier (see cacheAsset in app.mjs)
   if (req.method === "GET") {
     const hit = await caches.match(url.href);

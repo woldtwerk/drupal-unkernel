@@ -7,6 +7,9 @@ vendor-src/
 php-aarch64/php
 web/drupal.ext4
 build/
+# Tome's static export and the assembled Pages artifact (static-site.sh, assemble-site.sh)
+static/
+_site/
 
 # the installed site's SQLite DB (recreate with `pnpm install-site`)
 db/
